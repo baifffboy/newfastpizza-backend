@@ -1,0 +1,54 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:auth_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+app:
+  jwt:
+    # Base64, >= 32 байт. ТОЛЬКО для разработки; в окружениях задаётся через JWT_SECRET (одинаковый у api-gateway)
+    secret: ${JWT_SECRET:bmV3ZmFzdHBpenphLWRldi1vbmx5LXNlY3JldC1rZXktMzItYnl0ZXMtbWluaW11bQ==}
+    access-ttl: PT15M
+    refresh-ttl: P7D
+  bootstrap-admin:
+    enabled: ${BOOTSTRAP_ADMIN_ENABLED:true}
+    login: ${BOOTSTRAP_ADMIN_LOGIN:admin}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:ChangeMe123!}
+    first-name: Админ
+    last-name: Системный
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: auth-service
+    description: Регистрация и вход, выпуск JWT
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs

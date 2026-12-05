@@ -1,0 +1,77 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: tracking-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:tracking_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cache:
+    type: redis
+    redis:
+      time-to-live: PT1H
+      key-prefix: "nfp:"
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    consumer:
+      auto-offset-reset: earliest
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+
+app:
+  clients:
+    auth-service:
+      url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    cart-service:
+      url: ${CART_SERVICE_URL:http://localhost:8082}
+  yandex:
+    # Ключ из кабинета разработчика Яндекса (Router API + Геокодер). Без него — приближённый расчёт по прямой
+    api-key: ${YANDEX_API_KEY:}
+    routing-url: https://api.routing.yandex.net
+    geocoder-url: https://geocode-maps.yandex.ru
+  delivery:
+    preparation-minutes: 15
+    assignment-timeout: PT60S
+    retry-interval: PT5S
+    location-ttl: PT90S
+    average-speed-kmh: 25
+    road-factor: 1.3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
+
+info:
+  app:
+    name: tracking-service
+    description: Водители, назначение, маршруты, отслеживание
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs

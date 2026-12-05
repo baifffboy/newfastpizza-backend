@@ -1,0 +1,46 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:bmV3ZmFzdHBpenphLWRldi1vbmx5LXNlY3JldC1rZXktMzItYnl0ZXMtbWluaW11bQ==}
+  services:
+    auth: ${AUTH_SERVICE_URL:http://localhost:8081}
+    cart: ${CART_SERVICE_URL:http://localhost:8082}
+    tracking: ${TRACKING_SERVICE_URL:http://localhost:8083}
+  cors:
+    # через запятую; 5173 — vite dev, 4173 — vite preview
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Actuator на порту шлюза не проходит JWT-фильтр (у /actuator нет маршрута), поэтому наружу — только health и info.
+        # Метрики шлюза в проде отдавайте через отдельный management.server.port, закрытый от внешней сети
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+info:
+  app:
+    name: api-gateway
+    description: Единый вход в систему NewFastPizza
+
+# Сводный Swagger UI: http://localhost:8080/swagger-ui.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: auth-service
+        url: /docs/auth/v3/api-docs
+      - name: cart-service
+        url: /docs/cart/v3/api-docs
+      - name: tracking-service
+        url: /docs/tracking/v3/api-docs

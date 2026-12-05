@@ -1,0 +1,414 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..463ad72
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,3 @@
++# Базовый URL API. В dev оставьте пустым (работает прокси Vite -> http://localhost:8080).
++# В проде укажите адрес api-gateway, а на gateway добавьте адрес сайта в CORS_ALLOWED_ORIGINS.
++VITE_API_URL=
+diff --git a/src/App.tsx b/src/App.tsx
+index 434d8a2..b2fa9d4 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,4 +1,4 @@
+-import { useMemo, useState } from "react";
++import { useEffect, useMemo, useState } from "react";
+ import {
+   ArrowRight,
+   ArrowLeft,
+@@ -19,17 +19,11 @@ import margherita from "./assets/pizza-margherita.png";
+ import pepperoni from "./assets/pizza-pepperoni.png";
+ import fourCheese from "./assets/pizza-four-cheese.png";
+ import hamMushroom from "./assets/pizza-ham-mushroom.png";
++import { loadPizzas } from "./api/menu";
++import type { Pizza } from "./types";
+ 
+-type Pizza = {
+-  id: number;
+-  name: string;
+-  price: number;
+-  description: string;
+-  image: string;
+-  ingredients: { name: string; className: string }[];
+-};
+-
+-const pizzas: Pizza[] = [
++// Запасной вариант: показывается, пока меню грузится, и если бэкенд недоступен
++const fallbackPizzas: Pizza[] = [
+   {
+     id: 1,
+     name: "Маргарита",
+@@ -91,12 +85,27 @@ function formatPrice(price: number) {
+ }
+ 
+ export default function App() {
++  const [pizzas, setPizzas] = useState<Pizza[]>(fallbackPizzas);
+   const [activeIndex, setActiveIndex] = useState(0);
+   const [cart, setCart] = useState<CartLine[]>([]);
+   const [cartOpen, setCartOpen] = useState(false);
+   const [toast, setToast] = useState("");
+ 
+-  const activePizza = pizzas[activeIndex];
++  useEffect(() => {
++    const controller = new AbortController();
++    loadPizzas(controller.signal)
++      .then((loaded) => {
++        if (loaded.length === 0) return; // пустое меню — остаёмся на запасном варианте
++        setPizzas(loaded);
++        setActiveIndex(0);
++      })
++      .catch(() => {
++        // бэкенд недоступен — сайт продолжает работать на запасном меню
++      });
++    return () => controller.abort();
++  }, []);
++
++  const activePizza = pizzas[activeIndex] ?? pizzas[0];
+   const cartCount = useMemo(
+     () => cart.reduce((sum, item) => sum + item.quantity, 0),
+     [cart],
+diff --git a/src/api/http.ts b/src/api/http.ts
+new file mode 100644
+index 0000000..83bcdd1
+--- /dev/null
++++ b/src/api/http.ts
+@@ -0,0 +1,58 @@
++// Тонкая обёртка над fetch. В dev запросы идут на тот же origin и проксируются Vite на api-gateway
++// (см. vite.config.ts) — CORS не нужен. В проде задайте VITE_API_URL=https://api.example.com
++const BASE_URL: string = import.meta.env.VITE_API_URL ?? "";
++
++/** Единый формат ошибки бэкенда: { status, message, details[] } */
++export class ApiError extends Error {
++  constructor(
++    public readonly status: number,
++    message: string,
++    public readonly details: string[] = [],
++  ) {
++    super(message);
++    this.name = "ApiError";
++  }
++}
++
++let accessToken: string | null = null;
++
++/** Токен подставляется в заголовок Authorization для всех следующих запросов. */
++export function setAccessToken(token: string | null) {
++  accessToken = token;
++}
++
++type RequestOptions = {
++  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
++  body?: unknown;
++  signal?: AbortSignal;
++};
++
++export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
++  const headers: Record<string, string> = { Accept: "application/json" };
++  if (options.body !== undefined) headers["Content-Type"] = "application/json";
++  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
++
++  const response = await fetch(`${BASE_URL}${path}`, {
++    method: options.method ?? "GET",
++    headers,
++    body: options.body === undefined ? undefined : JSON.stringify(options.body),
++    signal: options.signal,
++  });
++
++  if (!response.ok) {
++    let message = `Ошибка ${response.status}`;
++    let details: string[] = [];
++    try {
++      const error = await response.json();
++      message = error.message ?? message;
++      details = error.details ?? [];
++    } catch {
++      // тело ответа не JSON — оставляем сообщение по умолчанию
++    }
++    throw new ApiError(response.status, message, details);
++  }
++
++  // 204 No Content (очистка корзины, отказ водителя и т.п.)
++  if (response.status === 204) return undefined as T;
++  return (await response.json()) as T;
++}
+diff --git a/src/api/index.ts b/src/api/index.ts
+new file mode 100644
+index 0000000..9c14846
+--- /dev/null
++++ b/src/api/index.ts
+@@ -0,0 +1,58 @@
++import { request } from "./http";
++import type {
++  CartDto,
++  DeliveryAddress,
++  EstimateDto,
++  MenuItemDto,
++  OrderDto,
++  PageDto,
++  TokenResponse,
++  TrackingDto,
++  UserDto,
++} from "./types";
++
++export { ApiError, setAccessToken } from "./http";
++export type * from "./types";
++
++// Эндпоинты, которыми фронтенд будет пользоваться по мере появления экранов.
++// Сейчас на главной странице используется только menu.list().
++
++export const menu = {
++  list: (signal?: AbortSignal) => request<MenuItemDto[]>("/api/menu", { signal }),
++};
++
++export const auth = {
++  register: (body: { login: string; password: string; firstName: string; lastName: string }) =>
++    request<TokenResponse>("/api/auth/register", { method: "POST", body }),
++  login: (body: { login: string; password: string }) =>
++    request<TokenResponse>("/api/auth/login", { method: "POST", body }),
++  refresh: (refreshToken: string) =>
++    request<TokenResponse>("/api/auth/refresh", { method: "POST", body: { refreshToken } }),
++  me: () => request<UserDto>("/api/auth/me"),
++};
++
++export const cart = {
++  get: () => request<CartDto>("/api/cart"),
++  add: (menuItemId: number, quantity = 1) =>
++    request<CartDto>("/api/cart/items", { method: "POST", body: { menuItemId, quantity } }),
++  setQuantity: (menuItemId: number, quantity: number) =>
++    request<CartDto>(`/api/cart/items/${menuItemId}`, { method: "PATCH", body: { quantity } }),
++  remove: (menuItemId: number) => request<CartDto>(`/api/cart/items/${menuItemId}`, { method: "DELETE" }),
++  clear: () => request<void>("/api/cart", { method: "DELETE" }),
++};
++
++export const orders = {
++  estimate: (address: DeliveryAddress) =>
++    request<EstimateDto>("/api/orders/estimate", { method: "POST", body: { address } }),
++  create: (body: { phone: string; address: DeliveryAddress }) =>
++    request<OrderDto>("/api/orders", { method: "POST", body }),
++  active: () => request<OrderDto>("/api/orders/active"),
++  history: (page = 0, size = 10) => request<PageDto<OrderDto>>(`/api/orders?page=${page}&size=${size}`),
++  get: (id: string) => request<OrderDto>(`/api/orders/${id}`),
++  cancel: (id: string) => request<OrderDto>(`/api/orders/${id}/cancel`, { method: "POST" }),
++};
++
++export const tracking = {
++  /** Опрашивать раз в 5–10 секунд, пока заказ активен */
++  track: (orderId: string) => request<TrackingDto>(`/api/tracking/orders/${orderId}`),
++};
+diff --git a/src/api/menu.ts b/src/api/menu.ts
+new file mode 100644
+index 0000000..8ca778c
+--- /dev/null
++++ b/src/api/menu.ts
+@@ -0,0 +1,45 @@
++import margherita from "../assets/pizza-margherita.png";
++import pepperoni from "../assets/pizza-pepperoni.png";
++import fourCheese from "../assets/pizza-four-cheese.png";
++import hamMushroom from "../assets/pizza-ham-mushroom.png";
++import type { Pizza } from "../types";
++import { menu } from "./index";
++import type { MenuItemDto } from "./types";
++
++// Бэкенд отдаёт не картинку, а ключ (imageKey) — сами файлы лежат во фронтенде.
++const IMAGES: Record<string, string> = {
++  "pizza-margherita": margherita,
++  "pizza-pepperoni": pepperoni,
++  "pizza-four-cheese": fourCheese,
++  "pizza-ham-mushroom": hamMushroom,
++};
++
++// CSS-классы подписей ингредиентов на hero-блоке привязаны к ПОЗИЦИИ подписи (1-я, 2-я, ...),
++// а не к самому ингредиенту — поэтому порядок ингредиентов в ответе бэкенда важен.
++const INGREDIENT_CLASSES = [
++  "ingredient--mozzarella",
++  "ingredient--basil",
++  "ingredient--sauce",
++  "ingredient--oil",
++];
++
++/** Преобразует ответ бэкенда в модель, с которой работает App.tsx. */
++export function toPizza(item: MenuItemDto): Pizza {
++  return {
++    id: item.id,
++    name: item.name,
++    description: item.description,
++    price: Number(item.price),
++    // Для новой пиццы, добавленной в админке, у которой ещё нет картинки во фронтенде
++    image: IMAGES[item.imageKey] ?? margherita,
++    ingredients: item.ingredients.map((name, index) => ({
++      name,
++      className: INGREDIENT_CLASSES[index % INGREDIENT_CLASSES.length],
++    })),
++  };
++}
++
++export async function loadPizzas(signal?: AbortSignal): Promise<Pizza[]> {
++  const items = await menu.list(signal);
++  return items.map(toPizza);
++}
+diff --git a/src/api/types.ts b/src/api/types.ts
+new file mode 100644
+index 0000000..8a41647
+--- /dev/null
++++ b/src/api/types.ts
+@@ -0,0 +1,117 @@
++// Типы ответов бэкенда (api-gateway → сервисы). Названия полей совпадают с DTO на Java.
++
++export type Role = "CUSTOMER" | "DRIVER" | "ADMIN";
++
++export type MenuItemDto = {
++  id: number;
++  name: string;
++  description: string;
++  price: number;
++  imageKey: string;
++  ingredients: string[];
++};
++
++export type TokenResponse = {
++  accessToken: string;
++  refreshToken: string;
++  tokenType: "Bearer";
++  expiresInSeconds: number;
++  userId: string;
++  role: Role;
++};
++
++export type UserDto = {
++  id: string;
++  login: string;
++  firstName: string;
++  lastName: string;
++  role: Role;
++  createdAt: string;
++};
++
++export type CartLineDto = {
++  menuItemId: number;
++  name: string;
++  imageKey: string;
++  unitPrice: number;
++  quantity: number;
++  lineTotal: number;
++};
++
++export type CartDto = {
++  items: CartLineDto[];
++  itemsCount: number;
++  total: number;
++};
++
++export type DeliveryAddress = {
++  text?: string;
++  latitude?: number;
++  longitude?: number;
++};
++
++export type OrderStatus =
++  | "CREATED"
++  | "ASSIGNED"
++  | "PREPARING"
++  | "ON_THE_WAY"
++  | "DELIVERED"
++  | "CANCELLED";
++
++export type OrderItemDto = {
++  menuItemId: number;
++  name: string;
++  unitPrice: number;
++  quantity: number;
++  lineTotal: number;
++};
++
++export type OrderDto = {
++  id: string;
++  status: OrderStatus;
++  /** Готовая подпись для клиента: «принят», «готовится», «в пути», «доставлен», «отменён» */
++  statusLabel: string;
++  phone: string;
++  address: DeliveryAddress;
++  items: OrderItemDto[];
++  total: number;
++  driverId: string | null;
++  etaMinutes: number | null;
++  createdAt: string;
++  updatedAt: string;
++};
++
++export type EstimateDto = {
++  itemsTotal: number;
++  distanceMeters: number;
++  etaMinutes: number;
++  latitude: number;
++  longitude: number;
++  resolvedAddress: string | null;
++};
++
++export type GeoPoint = { latitude: number; longitude: number };
++
++export type TrackingDto = {
++  orderId: string;
++  status: "PENDING" | "ASSIGNED" | "PREPARING" | "ON_THE_WAY" | "DELIVERED" | "CANCELLED";
++  etaMinutes: number | null;
++  branch: GeoPoint;
++  destination: GeoPoint;
++  /** null, пока водитель не принял заказ */
++  driver: {
++    firstName: string;
++    status: "FREE" | "ON_ROUTE" | "AT_BRANCH";
++    location: GeoPoint | null;
++    locationUpdatedAt: string | null;
++  } | null;
++  route: GeoPoint[];
++};
++
++export type PageDto<T> = {
++  content: T[];
++  page: number;
++  size: number;
++  totalElements: number;
++  totalPages: number;
++};
+diff --git a/src/types.ts b/src/types.ts
+new file mode 100644
+index 0000000..2e76069
+--- /dev/null
++++ b/src/types.ts
+@@ -0,0 +1,8 @@
++export type Pizza = {
++  id: number;
++  name: string;
++  price: number;
++  description: string;
++  image: string;
++  ingredients: { name: string; className: string }[];
++};
+diff --git a/src/vite-env.d.ts b/src/vite-env.d.ts
+new file mode 100644
+index 0000000..11f02fe
+--- /dev/null
++++ b/src/vite-env.d.ts
+@@ -0,0 +1 @@
++/// <reference types="vite/client" />
+diff --git a/vite.config.ts b/vite.config.ts
+index 9ffcc67..18f71cc 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -1,6 +1,16 @@
+ import { defineConfig } from 'vite'
+ import react from '@vitejs/plugin-react'
+ 
++// В dev все запросы /api проксируются на api-gateway бэкенда — браузеру кажется, что это тот же origin,
++// поэтому CORS не нужен. Адрес можно переопределить: VITE_PROXY_TARGET=http://host:8080 npm run dev
+ export default defineConfig({
+   plugins: [react()],
++  server: {
++    proxy: {
++      '/api': {
++        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:8080',
++        changeOrigin: true,
++      },
++    },
++  },
+ })
