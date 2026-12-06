@@ -80,8 +80,9 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         registry.add("app.delivery.retry-interval", () -> "PT1S");
         registry.add("app.delivery.assignment-timeout", () -> "PT15S");
-        // тесты не должны зависеть от переменной YANDEX_API_KEY на машине разработчика
-        registry.add("app.yandex.api-key", () -> "");
+        // тесты не должны зависеть от ключей Яндекса на машине разработчика
+        registry.add("app.yandex.routing-api-key", () -> "");
+        registry.add("app.yandex.geocoder-api-key", () -> "");
     }
 
     /** Тесты делят одни контейнеры, поэтому перед каждым — чистое состояние (иначе чужие «свободные» водители перехватят заказ). */

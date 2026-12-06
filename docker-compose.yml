@@ -60,6 +60,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       BOOTSTRAP_ADMIN_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-ChangeMe123!}
+      BOOTSTRAP_ADMIN_ENABLED: ${BOOTSTRAP_ADMIN_ENABLED:-true}
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,7 +95,8 @@ services:
       REDIS_HOST: redis
       AUTH_SERVICE_URL: http://auth-service:8081
       CART_SERVICE_URL: http://cart-service:8082
-      YANDEX_API_KEY: ${YANDEX_API_KEY:-}
+      YANDEX_ROUTING_API_KEY: ${YANDEX_ROUTING_API_KEY:-}
+      YANDEX_GEOCODER_API_KEY: ${YANDEX_GEOCODER_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

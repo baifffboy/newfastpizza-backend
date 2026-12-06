@@ -42,8 +42,9 @@ app:
     cart-service:
       url: ${CART_SERVICE_URL:http://localhost:8082}
   yandex:
-    # Ключ из кабинета разработчика Яндекса (Router API + Геокодер). Без него — приближённый расчёт по прямой
-    api-key: ${YANDEX_API_KEY:}
+    # Ключи из Кабинета разработчика Яндекса — для каждого сервиса свой. Без ключей: маршрут по прямой, адрес текстом не геокодируется
+    routing-api-key: ${YANDEX_ROUTING_API_KEY:}
+    geocoder-api-key: ${YANDEX_GEOCODER_API_KEY:}
     routing-url: https://api.routing.yandex.net
     geocoder-url: https://geocode-maps.yandex.ru
   delivery:

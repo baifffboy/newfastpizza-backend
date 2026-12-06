@@ -31,14 +31,14 @@ public class YandexGeocoderClient {
     /**
      * @param address адрес текстом
      * @return найденная точка или пусто
-     * @throws ExternalServiceException если ключ API не настроен
+     * @throws ExternalServiceException если ключ Геокодера не настроен
      */
     public Optional<ResolvedPoint> geocode(String address) {
-        if (!properties.isConfigured()) {
-            throw new ExternalServiceException("Геокодер не настроен (нет YANDEX_API_KEY): передайте координаты точки доставки");
+        if (!properties.isGeocoderConfigured()) {
+            throw new ExternalServiceException("Геокодер не настроен (нет YANDEX_GEOCODER_API_KEY): передайте координаты точки доставки");
         }
         JsonNode root = restClient.get()
-                .uri("/v1/?apikey={key}&geocode={q}&format=json&results=1&lang=ru_RU", properties.apiKey(), address)
+                .uri("/v1/?apikey={key}&geocode={q}&format=json&results=1&lang=ru_RU", properties.geocoderApiKey(), address)
                 .retrieve()
                 .body(JsonNode.class);
         if (root == null) {

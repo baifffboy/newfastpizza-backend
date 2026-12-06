@@ -33,9 +33,9 @@ public class YandexRoutingClient {
         this.restClient = builder.baseUrl(properties.routingUrl()).requestFactory(factory).build();
     }
 
-    /** @return {@code true}, если задан ключ API */
+    /** @return {@code true}, если задан ключ Router API */
     public boolean isConfigured() {
-        return properties.isConfigured();
+        return properties.isRoutingConfigured();
     }
 
     /**
@@ -50,7 +50,7 @@ public class YandexRoutingClient {
     public Optional<RouteInfo> route(double fromLat, double fromLon, double toLat, double toLon) {
         String waypoints = fromLat + "," + fromLon + "|" + toLat + "," + toLon;
         JsonNode root = restClient.get()
-                .uri("/v2/route?waypoints={wp}&apikey={key}", waypoints, properties.apiKey())
+                .uri("/v2/route?waypoints={wp}&apikey={key}", waypoints, properties.routingApiKey())
                 .retrieve()
                 .body(JsonNode.class);
         if (root == null) {
