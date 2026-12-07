@@ -9,8 +9,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import ru.newfastpizza.cart.model.Order;
+import ru.newfastpizza.cart.model.OrderStatus;
 import ru.newfastpizza.common.event.KafkaTopics;
 import ru.newfastpizza.common.event.OrderCancelledEvent;
+import ru.newfastpizza.common.event.OrderClosedByAdminEvent;
 import ru.newfastpizza.common.event.OrderConfirmedEvent;
 
 import java.time.Instant;
@@ -38,6 +40,15 @@ public class OrderEventPublisher {
     /** @param orderId отменённый заказ */
     public void publishCancelled(UUID orderId) {
         publishAfterCommit(KafkaTopics.ORDER_CANCELLED, orderId.toString(), new OrderCancelledEvent(orderId, Instant.now()));
+    }
+
+    /**
+     * @param orderId заказ, закрытый администратором
+     * @param status  итоговый статус (CANCELLED или DELIVERED)
+     */
+    public void publishClosedByAdmin(UUID orderId, OrderStatus status) {
+        publishAfterCommit(KafkaTopics.ORDER_ADMIN_CLOSED, orderId.toString(),
+                new OrderClosedByAdminEvent(orderId, status.name(), Instant.now()));
     }
 
     private void publishAfterCommit(String topic, String key, Object payload) {

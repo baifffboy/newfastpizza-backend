@@ -20,4 +20,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     Optional<Order> findFirstByCustomerIdAndStatusIn(UUID customerId, Collection<OrderStatus> statuses);
 
     boolean existsByCustomerIdAndStatusIn(UUID customerId, Collection<OrderStatus> statuses);
+
+    long countByStatus(OrderStatus status);
+
+    Page<Order> findByStatusIn(Collection<OrderStatus> statuses, Pageable pageable);
 }

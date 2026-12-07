@@ -78,7 +78,7 @@ class DriverApplicationServiceTest {
         when(passwordEncoder.encode("password123")).thenReturn("bcrypt-hash");
         when(applicationRepository.save(any(DriverApplication.class))).then(returnsFirstArg());
 
-        DriverApplicationResponse response = service.submit(new DriverApplicationRequest(" Сидоров ", "Пётр", "Driver1", "password123"));
+        DriverApplicationResponse response = service.submit(new DriverApplicationRequest(" Сидоров ", "Пётр", "Driver1", "password123", "+79990000000"));
 
         ArgumentCaptor<DriverApplication> captor = ArgumentCaptor.forClass(DriverApplication.class);
         verify(applicationRepository).save(captor.capture());
@@ -93,7 +93,7 @@ class DriverApplicationServiceTest {
     void duplicateLoginIsRejected() {
         when(driverRepository.existsByLoginIgnoreCase("driver1")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.submit(new DriverApplicationRequest("С", "П", "driver1", "password123")))
+        assertThatThrownBy(() -> service.submit(new DriverApplicationRequest("С", "П", "driver1", "password123", null)))
                 .isInstanceOf(ConflictException.class);
         verify(applicationRepository, never()).save(any());
         verifyNoInteractions(passwordEncoder);

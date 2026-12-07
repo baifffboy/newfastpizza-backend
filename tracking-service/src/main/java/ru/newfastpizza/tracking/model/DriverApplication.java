@@ -37,6 +37,9 @@ public class DriverApplication {
     @Column(nullable = false, length = 64)
     private String login;
 
+    @Column(length = 20)
+    private String phone;
+
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 

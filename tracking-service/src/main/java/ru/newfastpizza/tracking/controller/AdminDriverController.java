@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ru.newfastpizza.common.security.HeaderNames;
 import ru.newfastpizza.common.web.PageResponse;
+import ru.newfastpizza.tracking.dto.AdminDeliveryResponse;
+import ru.newfastpizza.tracking.dto.AdminDriverResponse;
 import ru.newfastpizza.tracking.dto.DriverApplicationResponse;
 import ru.newfastpizza.tracking.dto.DriverResponse;
 import ru.newfastpizza.tracking.dto.RejectApplicationRequest;
@@ -60,11 +62,19 @@ public class AdminDriverController {
         return applicationService.reject(adminId, id, request == null ? null : request.reason());
     }
 
-    @Operation(summary = "Список водителей")
+    @Operation(summary = "Список водителей: телефон и число доставленных заказов")
     @GetMapping("/drivers")
-    public PageResponse<DriverResponse> drivers(@RequestParam(defaultValue = "0") int page,
+    public PageResponse<AdminDriverResponse> drivers(@RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
         return driverAdminService.list(pageable(page, size, "createdAt"));
+    }
+
+    @Operation(summary = "История доставок водителя (назначенные на него заказы, новые сверху)")
+    @GetMapping("/drivers/{id}/deliveries")
+    public PageResponse<AdminDeliveryResponse> deliveries(@PathVariable UUID id,
+                                                          @RequestParam(defaultValue = "0") int page,
+                                                          @RequestParam(defaultValue = "20") int size) {
+        return driverAdminService.deliveries(id, pageable(page, size, "createdAt"));
     }
 
     @Operation(summary = "Заблокировать водителя")

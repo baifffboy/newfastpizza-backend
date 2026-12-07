@@ -8,11 +8,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import ru.newfastpizza.cart.client.TrackingClient;
 import ru.newfastpizza.cart.dto.CreateOrderRequest;
 import ru.newfastpizza.cart.dto.DeliveryAddress;
+import ru.newfastpizza.cart.dto.AdminOrderResponse;
 import ru.newfastpizza.cart.dto.OrderResponse;
 import ru.newfastpizza.cart.exception.ActiveOrderExistsException;
 import ru.newfastpizza.cart.exception.InvalidOrderTransitionException;
@@ -28,17 +31,21 @@ import ru.newfastpizza.cart.model.Order;
 import ru.newfastpizza.cart.model.OrderStatus;
 import ru.newfastpizza.cart.repository.CartRepository;
 import ru.newfastpizza.cart.repository.OrderRepository;
+import ru.newfastpizza.cart.repository.OrderStatusHistoryRepository;
 import ru.newfastpizza.common.contract.DeliveryEstimateResponse;
 import ru.newfastpizza.common.contract.DeliveryStage;
 import ru.newfastpizza.common.contract.DeliveryStageRequest;
+import ru.newfastpizza.common.contract.OrderStatsResponse;
 import ru.newfastpizza.common.event.DriverAssignedEvent;
 import ru.newfastpizza.common.event.DriverReleasedEvent;
 import ru.newfastpizza.common.exception.BadRequestException;
 import ru.newfastpizza.common.exception.ConflictException;
 import ru.newfastpizza.common.exception.NotFoundException;
+import ru.newfastpizza.common.web.PageResponse;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -69,6 +76,8 @@ class OrderServiceTest {
     private OrderEventPublisher eventPublisher;
     @Mock
     private TransactionTemplate transactionTemplate;
+    @Mock
+    private OrderStatusHistoryRepository historyRepository;
     @Spy
     private OrderMapper orderMapper = new OrderMapperImpl();
     @Spy
@@ -365,5 +374,112 @@ class OrderServiceTest {
         when(orderRepository.findFirstByCustomerIdAndStatusIn(eq(CUSTOMER), anyCollection())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> orderService.getActive(CUSTOMER)).isInstanceOf(NotFoundException.class);
+    }
+
+    // ---------- просмотр заказов администратором ----------
+
+    @Test
+    @DisplayName("Администратор видит заказы всех клиентов: телефон, адрес, статус для показа и водитель")
+    void adminListMapsOrders() {
+        Order order = order(OrderStatus.PREPARING);
+        order.setDriverId(DRIVER);
+        order.setAddressText("Нижний Новгород, ул. Окская, 1");
+        PageRequest pageable = PageRequest.of(0, 50);
+        when(orderRepository.findAll(any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(order), pageable, 1));
+
+        PageResponse<AdminOrderResponse> page = orderService.adminList(null, pageable);
+
+        assertThat(page.totalElements()).isEqualTo(1);
+        AdminOrderResponse first = page.content().get(0);
+        assertThat(first.id()).isEqualTo(order.getId());
+        assertThat(first.phone()).isEqualTo("+79990000000");
+        assertThat(first.addressText()).isEqualTo("Нижний Новгород, ул. Окская, 1");
+        assertThat(first.statusLabel()).isEqualTo("готовится");
+        assertThat(first.driverId()).isEqualTo(DRIVER);
+    }
+
+    @Test
+    @DisplayName("Счётчики: «в работе» = всего − доставлено − отменено")
+    void adminStatsCountsActiveAsRemainder() {
+        when(orderRepository.count()).thenReturn(10L);
+        when(orderRepository.countByStatus(OrderStatus.DELIVERED)).thenReturn(6L);
+        when(orderRepository.countByStatus(OrderStatus.CANCELLED)).thenReturn(1L);
+
+        OrderStatsResponse stats = orderService.adminStats();
+
+        assertThat(stats.total()).isEqualTo(10);
+        assertThat(stats.delivered()).isEqualTo(6);
+        assertThat(stats.cancelled()).isEqualTo(1);
+        assertThat(stats.active()).isEqualTo(3);
+    }
+
+    // ---------- ручные действия администратора ----------
+
+    @Test
+    @DisplayName("Админ отменяет активный заказ (даже принятый водителем): история + событие для tracking-service")
+    void adminCancelsActiveOrder() {
+        UUID admin = UUID.randomUUID();
+        Order order = order(OrderStatus.PREPARING);
+        when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+
+        AdminOrderResponse response = orderService.adminChangeStatus(admin, order.getId(), OrderStatus.CANCELLED, "Клиент позвонил");
+
+        assertThat(response.status()).isEqualTo(OrderStatus.CANCELLED);
+        verify(historyRepository).save(any(ru.newfastpizza.cart.model.OrderStatusHistory.class));
+        verify(eventPublisher).publishClosedByAdmin(order.getId(), OrderStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("«Доставлен» админ может выставить только из «в пути»")
+    void adminCanMarkDeliveredOnlyFromOnTheWay() {
+        Order early = order(OrderStatus.PREPARING);
+        Order onTheWay = order(OrderStatus.ON_THE_WAY);
+        when(orderRepository.findById(early.getId())).thenReturn(Optional.of(early));
+        when(orderRepository.findById(onTheWay.getId())).thenReturn(Optional.of(onTheWay));
+
+        assertThatThrownBy(() -> orderService.adminChangeStatus(UUID.randomUUID(), early.getId(), OrderStatus.DELIVERED, null))
+                .isInstanceOf(InvalidOrderTransitionException.class);
+        assertThat(orderService.adminChangeStatus(UUID.randomUUID(), onTheWay.getId(), OrderStatus.DELIVERED, null).status())
+                .isEqualTo(OrderStatus.DELIVERED);
+    }
+
+    @Test
+    @DisplayName("Завершённый заказ отменить нельзя; остальные статусы админ выставлять не может (они автоматические)")
+    void adminCannotSetAutomaticStatusesOrReopenClosedOrders() {
+        Order delivered = order(OrderStatus.DELIVERED);
+        when(orderRepository.findById(delivered.getId())).thenReturn(Optional.of(delivered));
+
+        assertThatThrownBy(() -> orderService.adminChangeStatus(UUID.randomUUID(), delivered.getId(), OrderStatus.CANCELLED, null))
+                .isInstanceOf(InvalidOrderTransitionException.class);
+        assertThatThrownBy(() -> orderService.adminChangeStatus(UUID.randomUUID(), UUID.randomUUID(), OrderStatus.PREPARING, null))
+                .isInstanceOf(BadRequestException.class);
+        verify(eventPublisher, never()).publishClosedByAdmin(any(), any());
+    }
+
+    @Test
+    @DisplayName("Отмена клиентом пишется в историю заказа")
+    void customerCancelIsRecordedInHistory() {
+        Order order = order(OrderStatus.CREATED);
+        when(orderRepository.findByIdAndCustomerId(order.getId(), CUSTOMER)).thenReturn(Optional.of(order));
+
+        orderService.cancel(CUSTOMER, order.getId());
+
+        org.mockito.ArgumentCaptor<ru.newfastpizza.cart.model.OrderStatusHistory> captor =
+                org.mockito.ArgumentCaptor.forClass(ru.newfastpizza.cart.model.OrderStatusHistory.class);
+        verify(historyRepository).save(captor.capture());
+        assertThat(captor.getValue().getFromStatus()).isEqualTo(OrderStatus.CREATED);
+        assertThat(captor.getValue().getToStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(captor.getValue().getActor()).isEqualTo("CUSTOMER");
+        assertThat(captor.getValue().getActorId()).isEqualTo(CUSTOMER);
+    }
+
+    @Test
+    @DisplayName("История несуществующего заказа → NotFoundException")
+    void historyOfUnknownOrder() {
+        UUID id = UUID.randomUUID();
+        when(orderRepository.existsById(id)).thenReturn(false);
+
+        assertThatThrownBy(() -> orderService.adminHistory(id)).isInstanceOf(NotFoundException.class);
     }
 }

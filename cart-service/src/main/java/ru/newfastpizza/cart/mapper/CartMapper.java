@@ -12,7 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /** Преобразования корзины. */
-@Mapper(componentModel = "spring")
+@Mapper
 public interface CartMapper {
 
     @Mapping(target = "menuItemId", source = "menuItem.id")

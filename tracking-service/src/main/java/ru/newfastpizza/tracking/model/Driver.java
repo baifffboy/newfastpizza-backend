@@ -34,6 +34,9 @@ public class Driver {
     @Column(name = "last_name", nullable = false, length = 100)
     private String lastName;
 
+    @Column(length = 20)
+    private String phone;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DriverStatus status = DriverStatus.AT_BRANCH;

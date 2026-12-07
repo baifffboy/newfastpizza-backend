@@ -319,4 +319,85 @@ class DeliveryServiceTest {
         assertThatThrownBy(() -> deliveryService.releaseBeforeBlock(DRIVER)).isInstanceOf(DriverBusyException.class);
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.ON_THE_WAY);
     }
+
+    // ---------- действия администратора ----------
+
+    @Test
+    @DisplayName("Админ назначает курьера: доставка ASSIGNED, событие order.driver-assigned")
+    void adminAssignsDriver() {
+        Delivery delivery = delivery(DeliveryStatus.PENDING, null);
+        Driver driver = new Driver();
+        driver.setId(DRIVER);
+        driver.setStatus(DriverStatus.FREE);
+        when(deliveryRepository.findByOrderId(delivery.getOrderId())).thenReturn(Optional.of(delivery));
+        stubLock(delivery);
+        when(driverRepository.findByIdForUpdate(DRIVER)).thenReturn(Optional.of(driver));
+        when(deliveryRepository.existsByDriverIdAndStatusIn(eq(DRIVER), anyCollection())).thenReturn(false);
+
+        deliveryService.assignByAdmin(delivery.getOrderId(), DRIVER);
+
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.ASSIGNED);
+        assertThat(delivery.getDriverId()).isEqualTo(DRIVER);
+        verify(eventPublisher).publishAssigned(delivery);
+    }
+
+    @Test
+    @DisplayName("Замена курьера: прежнему уходит order.driver-released, новому — назначение")
+    void adminReplacesDriver() {
+        UUID previous = UUID.randomUUID();
+        Delivery delivery = delivery(DeliveryStatus.ASSIGNED, previous);
+        Driver driver = new Driver();
+        driver.setId(DRIVER);
+        driver.setStatus(DriverStatus.AT_BRANCH);
+        when(deliveryRepository.findByOrderId(delivery.getOrderId())).thenReturn(Optional.of(delivery));
+        stubLock(delivery);
+        when(driverRepository.findByIdForUpdate(DRIVER)).thenReturn(Optional.of(driver));
+        when(deliveryRepository.existsByDriverIdAndStatusIn(eq(DRIVER), anyCollection())).thenReturn(false);
+
+        deliveryService.assignByAdmin(delivery.getOrderId(), DRIVER);
+
+        verify(eventPublisher).publishReleased(delivery.getOrderId(), previous);
+        verify(eventPublisher).publishAssigned(delivery);
+    }
+
+    @Test
+    @DisplayName("Назначение отклоняется: заказ уже принят, водитель заблокирован или занят")
+    void adminAssignmentRules() {
+        Delivery accepted = delivery(DeliveryStatus.PREPARING, UUID.randomUUID());
+        when(deliveryRepository.findByOrderId(accepted.getOrderId())).thenReturn(Optional.of(accepted));
+        stubLock(accepted);
+        assertThatThrownBy(() -> deliveryService.assignByAdmin(accepted.getOrderId(), DRIVER)).isInstanceOf(ConflictException.class);
+
+        Delivery pending = delivery(DeliveryStatus.PENDING, null);
+        Driver blocked = new Driver();
+        blocked.setId(DRIVER);
+        blocked.setBlocked(true);
+        blocked.setStatus(DriverStatus.FREE);
+        when(deliveryRepository.findByOrderId(pending.getOrderId())).thenReturn(Optional.of(pending));
+        stubLock(pending);
+        when(driverRepository.findByIdForUpdate(DRIVER)).thenReturn(Optional.of(blocked));
+        assertThatThrownBy(() -> deliveryService.assignByAdmin(pending.getOrderId(), DRIVER)).isInstanceOf(ConflictException.class);
+
+        blocked.setBlocked(false);
+        when(deliveryRepository.existsByDriverIdAndStatusIn(eq(DRIVER), anyCollection())).thenReturn(true);
+        assertThatThrownBy(() -> deliveryService.assignByAdmin(pending.getOrderId(), DRIVER)).isInstanceOf(DriverBusyException.class);
+        verify(eventPublisher, never()).publishAssigned(any());
+    }
+
+    @Test
+    @DisplayName("Закрытие заказа админом: доставка закрывается в любом статусе, водитель «в пути» становится свободным")
+    void adminClosureFreesDriver() {
+        Delivery delivery = delivery(DeliveryStatus.ON_THE_WAY, DRIVER);
+        Driver driver = new Driver();
+        driver.setId(DRIVER);
+        driver.setStatus(DriverStatus.ON_ROUTE);
+        when(deliveryRepository.findByOrderId(delivery.getOrderId())).thenReturn(Optional.of(delivery));
+        when(driverRepository.findById(DRIVER)).thenReturn(Optional.of(driver));
+        when(deliveryRepository.existsByDriverIdAndStatusIn(eq(DRIVER), anyCollection())).thenReturn(false);
+
+        deliveryService.closeByAdmin(delivery.getOrderId(), "CANCELLED");
+
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.CANCELLED);
+        assertThat(driver.getStatus()).isEqualTo(DriverStatus.FREE);
+    }
 }

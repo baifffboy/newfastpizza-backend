@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param lastName        фамилия
  * @param firstName       имя
  * @param login           логин
+ * @param phone           телефон (может быть пустым)
  * @param status          статус
  * @param rejectionReason причина отказа
  * @param createdAt       время подачи
@@ -22,6 +23,7 @@ public record DriverApplicationResponse(
         String lastName,
         String firstName,
         String login,
+        String phone,
         ApplicationStatus status,
         String rejectionReason,
         Instant createdAt,

@@ -18,6 +18,9 @@ public final class KafkaTopics {
     /** tracking-service → cart-service: водитель снят с заказа (отказ, таймаут), идёт поиск нового. */
     public static final String DRIVER_RELEASED = "order.driver-released";
 
+    /** cart-service → tracking-service: администратор вручную закрыл заказ (отмена или «доставлен»). */
+    public static final String ORDER_ADMIN_CLOSED = "order.admin-closed";
+
     private KafkaTopics() {
     }
 }

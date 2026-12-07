@@ -30,14 +30,17 @@
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Версии для настройки плагинов. Версии зависимостей живут ТОЛЬКО в bom/pom.xml -->
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <maven-javadoc-plugin.version>3.11.2</maven-javadoc-plugin.version>
+        <!-- >= 1.21.4: более старые Testcontainers не работают с Docker Engine 29+ (API 1.32 отвергается) -->
         <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Единый BOM проекта: Spring Boot + Spring Cloud + внутренние модули + сторонние библиотеки -->
             <dependency>
                 <groupId>ru.newfastpizza</groupId>
                 <artifactId>newfastpizza-bom</artifactId>
@@ -88,10 +91,38 @@
         </pluginManagement>
 
         <plugins>
-            <!-- Unit-тесты (*Test) гоняет surefire на фазе test; интеграционные (*IT, нужен Docker) — failsafe на verify -->
+            <!-- Кладёт путь к jar-файлам зависимостей в свойства вида ${org.mockito:mockito-core:jar} -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>resolve-dependency-paths</id>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--
+                Mockito подключается как java-агент при старте JVM, а не «на лету» (на JDK 21 это предупреждение,
+                в будущих JDK — ошибка). -Xshare:off убирает сопутствующее предупреждение про class data sharing.
+                Unit-тесты (*Test) гоняет surefire на фазе test.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-javaagent:${org.mockito:mockito-core:jar} -Xshare:off</argLine>
+                </configuration>
+            </plugin>
+            <!-- Интеграционные (*IT, нужен Docker) — failsafe на фазе verify; тот же агент Mockito (@MockitoBean) -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <argLine>-javaagent:${org.mockito:mockito-core:jar} -Xshare:off</argLine>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

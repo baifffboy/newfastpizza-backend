@@ -1,6 +1,8 @@
 package ru.newfastpizza.tracking.repository;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -26,6 +28,12 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
     Optional<Delivery> findFirstByDriverIdAndStatusIn(UUID driverId, Collection<DeliveryStatus> statuses);
 
     boolean existsByDriverIdAndStatusIn(UUID driverId, Collection<DeliveryStatus> statuses);
+
+    Page<Delivery> findByDriverId(UUID driverId, Pageable pageable);
+
+    /** Число доставок в заданном статусе по каждому водителю из списка: пары {@code [driverId, count]}. */
+    @Query("select d.driverId, count(d) from Delivery d where d.driverId in :driverIds and d.status = :status group by d.driverId")
+    List<Object[]> countByDriverIds(@Param("driverIds") Collection<UUID> driverIds, @Param("status") DeliveryStatus status);
 
     List<Delivery> findByStatusOrderByCreatedAtAsc(DeliveryStatus status);
 

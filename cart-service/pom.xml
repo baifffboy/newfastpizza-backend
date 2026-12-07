@@ -98,13 +98,21 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <!-- Опции MapStruct только там, где он используется (иначе javac предупреждает «options were not recognized») -->
-                    <compilerArgs>
-                        <arg>-Amapstruct.defaultComponentModel=spring</arg>
-                        <arg>-Amapstruct.unmappedTargetPolicy=WARN</arg>
-                    </compilerArgs>
-                </configuration>
+                <executions>
+                    <!--
+                        Опции MapStruct — только для компиляции основного кода: в тестах нет @Mapper, процессор там не запускается,
+                        и javac выдавал бы предупреждение «The following options were not recognized by any processor»
+                    -->
+                    <execution>
+                        <id>default-compile</id>
+                        <configuration>
+                            <compilerArgs>
+                                <arg>-Amapstruct.defaultComponentModel=spring</arg>
+                                <arg>-Amapstruct.unmappedTargetPolicy=WARN</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

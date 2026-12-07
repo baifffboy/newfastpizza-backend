@@ -6,8 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Маршруты шлюза. Порядок важен: более специфичный {@code /api/admin/menu/**} (cart-service)
- * объявлен раньше общего {@code /api/admin/**} (tracking-service).
+ * Маршруты шлюза. Порядок важен: ручное назначение курьера (путь вида /api/admin/orders/{id}/assign) уходит
+ * в tracking-service, остальные /api/admin/menu и /api/admin/orders — в cart-service, а общий /api/admin — в tracking-service.
  */
 @Configuration
 public class GatewayRoutesConfig {
@@ -19,7 +19,8 @@ public class GatewayRoutesConfig {
         String tracking = props.services().tracking();
 
         return builder.routes()
-                .route("cart-admin-menu", r -> r.path("/api/admin/menu/**").uri(cart))
+                .route("tracking-admin-assign", r -> r.path("/api/admin/orders/*/assign").uri(tracking))
+                .route("cart-admin", r -> r.path("/api/admin/menu/**", "/api/admin/orders/**").uri(cart))
                 .route("auth-service", r -> r.path("/api/auth/**").uri(auth))
                 .route("cart-service", r -> r.path("/api/menu/**", "/api/cart/**", "/api/orders/**").uri(cart))
                 .route("tracking-service", r -> r.path(

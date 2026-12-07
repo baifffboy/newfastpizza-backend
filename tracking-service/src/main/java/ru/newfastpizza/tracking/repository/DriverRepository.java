@@ -17,6 +17,10 @@ public interface DriverRepository extends JpaRepository<Driver, UUID> {
 
     boolean existsByLoginIgnoreCase(String login);
 
+    long countByBlockedTrue();
+
+    long countByStatusAndBlockedFalse(DriverStatus status);
+
     List<Driver> findByStatusAndBlockedFalse(DriverStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

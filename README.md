@@ -118,9 +118,11 @@ Actuator (`/actuator/health`, `info`, `metrics`, `prometheus`) включён в
 | любой вошедший | `GET /api/auth/me` |
 | CUSTOMER | `GET/POST/PATCH/DELETE /api/cart…`, `POST /api/orders/estimate`, `POST /api/orders`, `GET /api/orders[/active\|/{id}]`, `POST /api/orders/{id}/cancel`, `GET /api/tracking/orders/{orderId}` |
 | DRIVER | `GET /api/driver/me`, `POST /api/driver/location`, `PUT /api/driver/status`, `GET /api/driver/deliveries/current`, `POST /api/driver/deliveries/{id}/accept · decline · pickup · complete` |
-| ADMIN | `GET /api/admin/driver-applications`, `POST …/{id}/approve · reject`, `GET /api/admin/drivers`, `POST /api/admin/drivers/{id}/block · unblock`, `POST/PUT/DELETE /api/admin/menu…` |
+| ADMIN | заявки: `GET /api/admin/driver-applications`, `POST …/{id}/approve · reject`; водители: `GET /api/admin/drivers` (телефон, число доставленных), `GET /api/admin/drivers/{id}/deliveries` (история), `POST …/{id}/block · unblock`; заказы: `GET /api/admin/orders[?status=A,B]`, `GET …/{id}`, `GET …/{id}/history`, `PATCH …/{id}/status` (только CANCELLED, DELIVERED из «в пути»), `POST …/{id}/assign` (назначить курьера), `GET …/stats`; `GET /api/admin/dashboard`; меню: `POST/PUT/DELETE /api/admin/menu…` |
 
 Авторизация — заголовок `Authorization: Bearer <accessToken>`. Роль определяется по токену, поэтому приложение выбирает режим (клиент / водитель) по полю `role` из ответа `login`.
+
+**Статусы заказов.** Автоматически (действиями клиента, водителя и системы): принят → назначен водитель → готовится → в пути → доставлен; отмена клиентом до принятия водителем. Вручную администратором: отмена любого активного заказа (`CANCELLED`), «доставлен» (`DELIVERED`) только из «в пути» и назначение/замена курьера, пока водитель не принял заказ. Остальные статусы вручную выставить нельзя.
 
 Формат ошибок единый: `{timestamp, status, error, message, path, details[]}`.
 

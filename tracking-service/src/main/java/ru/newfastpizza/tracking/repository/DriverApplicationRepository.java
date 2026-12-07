@@ -13,5 +13,7 @@ public interface DriverApplicationRepository extends JpaRepository<DriverApplica
 
     Page<DriverApplication> findByStatus(ApplicationStatus status, Pageable pageable);
 
+    long countByStatus(ApplicationStatus status);
+
     boolean existsByLoginIgnoreCaseAndStatus(String login, ApplicationStatus status);
 }

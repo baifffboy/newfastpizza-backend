@@ -19,4 +19,9 @@ public class KafkaTopicsConfig {
     public NewTopic orderCancelledTopic() {
         return TopicBuilder.name(KafkaTopics.ORDER_CANCELLED).partitions(3).replicas(1).build();
     }
+
+    @Bean
+    public NewTopic orderAdminClosedTopic() {
+        return TopicBuilder.name(KafkaTopics.ORDER_ADMIN_CLOSED).partitions(3).replicas(1).build();
+    }
 }

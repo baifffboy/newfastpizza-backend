@@ -93,6 +93,75 @@ public class DeliveryService {
     }
 
     /**
+     * Ручное назначение (или замена) курьера администратором — пока водитель не принял заказ.
+     * Новому водителю нужно подтвердить заказ за {@code assignment-timeout}, иначе заказ вернётся в очередь.
+     *
+     * @param orderId  заказ
+     * @param driverId выбранный водитель
+     * @return доставка
+     */
+    @Transactional
+    public DeliveryResponse assignByAdmin(UUID orderId, UUID driverId) {
+        UUID deliveryId = deliveryRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new NotFoundException("Доставка заказа не найдена (заказ ещё обрабатывается или не существует)"))
+                .getId();
+        Delivery delivery = deliveryRepository.findByIdForUpdate(deliveryId)
+                .orElseThrow(() -> new NotFoundException("Доставка заказа не найдена"));
+        if (delivery.getStatus() != DeliveryStatus.PENDING && delivery.getStatus() != DeliveryStatus.ASSIGNED) {
+            throw new ConflictException("Курьера можно назначить, пока заказ не принят водителем");
+        }
+        Driver driver = driverRepository.findByIdForUpdate(driverId)
+                .orElseThrow(() -> new NotFoundException("Водитель не найден"));
+        if (driver.isBlocked()) {
+            throw new ConflictException("Водитель заблокирован");
+        }
+        if (driver.getStatus() == DriverStatus.ON_ROUTE) {
+            throw new DriverBusyException("Водитель в пути и не может принять заказ");
+        }
+        UUID previous = delivery.getDriverId();
+        boolean sameDriver = driverId.equals(previous);
+        if (!sameDriver && deliveryRepository.existsByDriverIdAndStatusIn(driverId, DeliveryStatus.ACTIVE)) {
+            throw new DriverBusyException("У водителя уже есть активный заказ");
+        }
+        if (previous != null && !sameDriver) {
+            eventPublisher.publishReleased(orderId, previous);
+        }
+        delivery.setDriverId(driverId);
+        delivery.setStatus(DeliveryStatus.ASSIGNED);
+        delivery.setAssignedAt(Instant.now());
+        eventPublisher.publishAssigned(delivery);
+        log.info("Администратор назначил водителя {} на заказ {}", driverId, orderId);
+        return deliveryMapper.toResponse(delivery);
+    }
+
+    /**
+     * Администратор вручную закрыл заказ в cart-service (отмена или «доставлен»): закрываем доставку
+     * в любом незавершённом статусе и освобождаем водителя.
+     *
+     * @param orderId заказ
+     * @param status  итоговый статус: {@code CANCELLED} или {@code DELIVERED}
+     */
+    @Transactional
+    public void closeByAdmin(UUID orderId, String status) {
+        deliveryRepository.findByOrderId(orderId).ifPresent(delivery -> {
+            if (delivery.getStatus() == DeliveryStatus.DELIVERED || delivery.getStatus() == DeliveryStatus.CANCELLED) {
+                return;
+            }
+            UUID driverId = delivery.getDriverId();
+            delivery.setStatus("DELIVERED".equals(status) ? DeliveryStatus.DELIVERED : DeliveryStatus.CANCELLED);
+            if (driverId != null) {
+                driverRepository.findById(driverId).ifPresent(driver -> {
+                    if (driver.getStatus() == DriverStatus.ON_ROUTE
+                            && !deliveryRepository.existsByDriverIdAndStatusIn(driverId, DeliveryStatus.ACTIVE)) {
+                        driver.setStatus(DriverStatus.FREE);
+                    }
+                });
+            }
+            log.info("Заказ {} закрыт администратором: {}", orderId, status);
+        });
+    }
+
+    /**
      * Водитель принимает назначенный заказ. Если клиент уже отменил заказ, cart-service отвечает 409 —
      * доставка закрывается (откат не выполняется благодаря {@code noRollbackFor}), водитель получает отказ.
      *

@@ -56,6 +56,7 @@ public class DriverApplicationService {
         application.setLogin(login);
         application.setFirstName(request.firstName().trim());
         application.setLastName(request.lastName().trim());
+        application.setPhone(request.phone());
         application.setPasswordHash(passwordEncoder.encode(request.password()));
         return applicationMapper.toResponse(applicationRepository.save(application));
     }
@@ -90,6 +91,7 @@ public class DriverApplicationService {
         driver.setLogin(application.getLogin());
         driver.setFirstName(application.getFirstName());
         driver.setLastName(application.getLastName());
+        driver.setPhone(application.getPhone());
         driver.setStatus(DriverStatus.AT_BRANCH);
 
         application.setStatus(ApplicationStatus.APPROVED);

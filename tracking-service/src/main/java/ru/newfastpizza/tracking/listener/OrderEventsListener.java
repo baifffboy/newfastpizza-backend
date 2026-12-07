@@ -7,6 +7,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import ru.newfastpizza.common.event.KafkaTopics;
 import ru.newfastpizza.common.event.OrderCancelledEvent;
+import ru.newfastpizza.common.event.OrderClosedByAdminEvent;
 import ru.newfastpizza.common.event.OrderConfirmedEvent;
 import ru.newfastpizza.tracking.service.DeliveryService;
 import ru.newfastpizza.tracking.service.DispatchService;
@@ -37,5 +38,12 @@ public class OrderEventsListener {
     public void onOrderCancelled(String payload) throws IOException {
         OrderCancelledEvent event = objectMapper.readValue(payload, OrderCancelledEvent.class);
         deliveryService.cancelFromEvent(event.orderId());
+    }
+
+    /** Администратор вручную закрыл заказ: закрываем доставку и освобождаем водителя. */
+    @KafkaListener(topics = KafkaTopics.ORDER_ADMIN_CLOSED, groupId = GROUP)
+    public void onOrderClosedByAdmin(String payload) throws IOException {
+        OrderClosedByAdminEvent event = objectMapper.readValue(payload, OrderClosedByAdminEvent.class);
+        deliveryService.closeByAdmin(event.orderId(), event.status());
     }
 }

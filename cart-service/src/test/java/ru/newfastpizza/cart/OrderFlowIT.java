@@ -32,6 +32,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -285,5 +286,78 @@ class OrderFlowIT extends AbstractIntegrationTest {
                         + "VALUES (?, ?, 'CREATED', '+79990000000', 1, 1, 10, now(), now(), 0)",
                 UUID.randomUUID(), customer))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("Администратор видит заказы всех клиентов (только чтение) и счётчики для обзорной страницы")
+    void adminSeesOrdersOfAllCustomers() throws Exception {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        String firstOrder = createOrder(first);
+        String secondOrder = createOrder(second);
+
+        mvc.perform(get("/api/admin/orders").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", org.hamcrest.Matchers.hasItems(firstOrder, secondOrder)))
+                .andExpect(jsonPath("$.content[0].phone").value("+79990000000"))
+                .andExpect(jsonPath("$.content[0].statusLabel").exists());
+
+        mvc.perform(get("/api/admin/orders/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").isNumber())
+                .andExpect(jsonPath("$.active").isNumber())
+                .andExpect(jsonPath("$.delivered").isNumber())
+                .andExpect(jsonPath("$.cancelled").isNumber());
+    }
+
+    @Test
+    @DisplayName("Админ: фильтр по статусу, подробности, история и ручная смена статуса (с событием для tracking-service)")
+    void adminOrderManagement() throws Exception {
+        UUID customer = UUID.randomUUID();
+        UUID admin = UUID.randomUUID();
+        UUID driver = UUID.randomUUID();
+        String orderId = createOrder(customer);
+        sendEvent(KafkaTopics.DRIVER_ASSIGNED, orderId,
+                new DriverAssignedEvent(UUID.fromString(orderId), UUID.randomUUID(), driver, 30, 4100, Instant.now()));
+        awaitStatus(customer, orderId, "ASSIGNED");
+        stage(orderId, "PREPARING", driver).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/admin/orders").param("status", "PREPARING,ON_THE_WAY").param("size", "100"))
+                .andExpect(jsonPath("$.content[*].id", org.hamcrest.Matchers.hasItem(orderId)));
+        mvc.perform(get("/api/admin/orders").param("status", "DELIVERED").param("size", "100"))
+                .andExpect(jsonPath("$.content[*].id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(orderId))));
+
+        mvc.perform(get("/api/admin/orders/{id}", orderId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.driverId").value(driver.toString()))
+                .andExpect(jsonPath("$.statusLabel").value("готовится"));
+
+        // «доставлен» из «готовится» запрещён, «в пути» админ выставлять не может
+        mvc.perform(patch("/api/admin/orders/{id}/status", orderId).header(USER, admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"DELIVERED\"}")).andExpect(status().isConflict());
+        mvc.perform(patch("/api/admin/orders/{id}/status", orderId).header(USER, admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"ON_THE_WAY\"}")).andExpect(status().isBadRequest());
+
+        // отмена админом + событие для tracking-service
+        mvc.perform(patch("/api/admin/orders/{id}/status", orderId).header(USER, admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\",\"comment\":\"Клиент не отвечает\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        String closed = awaitMessage(KafkaTopics.ORDER_ADMIN_CLOSED, orderId);
+        assertThat((String) JsonPath.read(closed, "$.status")).isEqualTo("CANCELLED");
+
+        // история: создан → назначен → готовится → отменён админом
+        mvc.perform(get("/api/admin/orders/{id}/history", orderId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(4)))
+                .andExpect(jsonPath("$[0].toStatus").value("CREATED"))
+                .andExpect(jsonPath("$[0].actor").value("CUSTOMER"))
+                .andExpect(jsonPath("$[1].toStatus").value("ASSIGNED"))
+                .andExpect(jsonPath("$[2].actor").value("DRIVER"))
+                .andExpect(jsonPath("$[3].toStatus").value("CANCELLED"))
+                .andExpect(jsonPath("$[3].actor").value("ADMIN"))
+                .andExpect(jsonPath("$[3].actorId").value(admin.toString()))
+                .andExpect(jsonPath("$[3].comment").value("Клиент не отвечает"));
     }
 }

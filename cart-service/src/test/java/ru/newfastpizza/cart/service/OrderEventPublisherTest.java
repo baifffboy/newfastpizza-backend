@@ -92,4 +92,14 @@ class OrderEventPublisherTest {
 
         verify(kafkaTemplate).send(eq(KafkaTopics.ORDER_CANCELLED), eq(orderId.toString()), contains("\"orderId\""));
     }
+
+    @Test
+    @DisplayName("Закрытие админом уходит в order.admin-closed со статусом")
+    void adminClosedEventGoesToItsTopic() {
+        UUID orderId = UUID.randomUUID();
+
+        publisher.publishClosedByAdmin(orderId, ru.newfastpizza.cart.model.OrderStatus.DELIVERED);
+
+        verify(kafkaTemplate).send(eq(KafkaTopics.ORDER_ADMIN_CLOSED), eq(orderId.toString()), contains("DELIVERED"));
+    }
 }

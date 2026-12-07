@@ -8,7 +8,7 @@ import ru.newfastpizza.cart.dto.MenuItemResponse;
 import ru.newfastpizza.cart.model.MenuItem;
 
 /** Преобразования меню. */
-@Mapper(componentModel = "spring")
+@Mapper
 public interface MenuMapper {
 
     MenuItemResponse toResponse(MenuItem item);

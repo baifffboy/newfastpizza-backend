@@ -5,7 +5,7 @@ import ru.newfastpizza.tracking.dto.DriverApplicationResponse;
 import ru.newfastpizza.tracking.model.DriverApplication;
 
 /** Преобразования заявок водителей. */
-@Mapper(componentModel = "spring")
+@Mapper
 public interface DriverApplicationMapper {
 
     DriverApplicationResponse toResponse(DriverApplication application);

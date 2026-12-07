@@ -6,7 +6,7 @@ import ru.newfastpizza.auth.model.User;
 import ru.newfastpizza.common.contract.InternalUserResponse;
 
 /** Преобразования {@link User} ↔ DTO. */
-@Mapper(componentModel = "spring")
+@Mapper
 public interface UserMapper {
 
     UserResponse toResponse(User user);
