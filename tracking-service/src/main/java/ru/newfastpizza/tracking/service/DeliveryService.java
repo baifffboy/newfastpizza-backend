@@ -2,6 +2,7 @@ package ru.newfastpizza.tracking.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.newfastpizza.common.contract.DeliveryStage;
@@ -47,16 +48,17 @@ public class DeliveryService {
     private final TrackingEventPublisher eventPublisher;
     private final DeliveryMapper deliveryMapper;
     private final DeliveryProperties properties;
+    private final JdbcTemplate jdbc;
 
     /**
      * Создаёт доставку по событию «заказ подтверждён». Идемпотентно по orderId.
      *
      * @param event событие
-     * @return идентификатор новой доставки или пусто, если она уже существует
+     * @return идентификатор новой доставки или пусто, если она уже существует либо заказ закрыт
      */
     @Transactional
     public Optional<UUID> createFromEvent(OrderConfirmedEvent event) {
-        if (deliveryRepository.findByOrderId(event.orderId()).isPresent()) {
+        if (recordOrderEvent(event.orderId(), false) || deliveryRepository.findByOrderId(event.orderId()).isPresent()) {
             return Optional.empty();
         }
         Branch branch = branchService.get();
@@ -84,7 +86,8 @@ public class DeliveryService {
      */
     @Transactional
     public void cancelFromEvent(UUID orderId) {
-        deliveryRepository.findByOrderId(orderId).ifPresent(delivery -> {
+        recordOrderEvent(orderId, true);
+        deliveryRepository.findByOrderIdForUpdate(orderId).ifPresent(delivery -> {
             if (delivery.getStatus() == DeliveryStatus.PENDING || delivery.getStatus() == DeliveryStatus.ASSIGNED) {
                 delivery.setStatus(DeliveryStatus.CANCELLED);
                 log.info("Доставка заказа {} отменена клиентом", orderId);
@@ -143,7 +146,8 @@ public class DeliveryService {
      */
     @Transactional
     public void closeByAdmin(UUID orderId, String status) {
-        deliveryRepository.findByOrderId(orderId).ifPresent(delivery -> {
+        recordOrderEvent(orderId, true);
+        deliveryRepository.findByOrderIdForUpdate(orderId).ifPresent(delivery -> {
             if (delivery.getStatus() == DeliveryStatus.DELIVERED || delivery.getStatus() == DeliveryStatus.CANCELLED) {
                 return;
             }
@@ -261,6 +265,18 @@ public class DeliveryService {
                 throw new DriverBusyException("Водитель выполняет заказ — заблокировать можно после завершения доставки");
             }
         });
+    }
+
+    // События заказа приходят из разных топиков. Запись сериализует их обработку
+    // и сохраняет закрытие, даже если подтверждение ещё не пришло.
+    private boolean recordOrderEvent(UUID orderId, boolean closed) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                INSERT INTO delivery_order_state (order_id, closed)
+                VALUES (?, ?)
+                ON CONFLICT (order_id) DO UPDATE
+                SET closed = delivery_order_state.closed OR EXCLUDED.closed
+                RETURNING closed
+                """, Boolean.class, orderId, closed));
     }
 
     private void release(Delivery delivery) {

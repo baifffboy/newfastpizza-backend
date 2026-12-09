@@ -2,13 +2,13 @@ package ru.newfastpizza.gateway.security;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -17,6 +17,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "app.jwt.secret=" + JwtVerifierTest.SECRET)
-@AutoConfigureWebTestClient(timeout = "20000")
 class GatewayRoutingIT {
 
     /** Заглушка downstream-сервиса: эхо запроса в JSON. */
@@ -90,8 +90,18 @@ class GatewayRoutingIT {
         TRACKING.stop();
     }
 
-    @Autowired
+    @LocalServerPort
+    private int port;
+
     private WebTestClient client;
+
+    @BeforeEach
+    void connectToGateway() {
+        client = WebTestClient.bindToServer()
+                .baseUrl("http://127.0.0.1:" + port)
+                .responseTimeout(Duration.ofSeconds(20))
+                .build();
+    }
 
     private static String bearer(String role) {
         return "Bearer " + JwtVerifierTest.token(JwtVerifierTest.SECRET, "access", role, Instant.now().plusSeconds(300));

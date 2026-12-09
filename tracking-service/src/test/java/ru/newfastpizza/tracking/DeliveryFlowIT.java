@@ -19,10 +19,12 @@ import ru.newfastpizza.tracking.model.Delivery;
 import ru.newfastpizza.tracking.model.DeliveryStatus;
 import ru.newfastpizza.tracking.model.Driver;
 import ru.newfastpizza.tracking.model.DriverStatus;
+import ru.newfastpizza.tracking.service.DeliveryService;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,6 +62,8 @@ class DeliveryFlowIT extends AbstractIntegrationTest {
     private ObjectMapper objectMapper;
     @Autowired
     private KafkaTemplate<String, String> kafkaTemplate;
+    @Autowired
+    private DeliveryService deliveryService;
 
     // ---------- helpers ----------
 
@@ -81,7 +85,7 @@ class DeliveryFlowIT extends AbstractIntegrationTest {
     }
 
     private void sendOrderConfirmed(UUID orderId, UUID customerId) throws Exception {
-        OrderConfirmedEvent event = new OrderConfirmedEvent(orderId, customerId, "+79990000000", "Нижний Новгород, ул. Окская, 1",
+        OrderConfirmedEvent event = new OrderConfirmedEvent(orderId, customerId, "+79990000000", "Нижний Новгород, ул. Окская, 1, кв. 42",
                 56.34, 44.02, new BigDecimal("1747.00"), Instant.now());
         kafkaTemplate.send(KafkaTopics.ORDER_CONFIRMED, orderId.toString(), objectMapper.writeValueAsString(event)).get(10, TimeUnit.SECONDS);
     }
@@ -99,6 +103,22 @@ class DeliveryFlowIT extends AbstractIntegrationTest {
     }
 
     // ---------- сценарии ----------
+
+    @Test
+    @DisplayName("Позднее подтверждение не создаёт доставку для закрытого заказа")
+    void lateConfirmationDoesNotCreateDeliveryForClosedOrder() {
+        UUID cancelledByCustomer = UUID.randomUUID();
+        UUID cancelledByAdmin = UUID.randomUUID();
+        deliveryService.cancelFromEvent(cancelledByCustomer);
+        deliveryService.closeByAdmin(cancelledByAdmin, "CANCELLED");
+
+        for (UUID orderId : List.of(cancelledByCustomer, cancelledByAdmin)) {
+            OrderConfirmedEvent event = new OrderConfirmedEvent(orderId, UUID.randomUUID(), "+79990000000", null,
+                    56.34, 44.02, BigDecimal.TEN, Instant.now());
+            assertThat(deliveryService.createFromEvent(event)).isEmpty();
+            assertThat(deliveryRepository.findByOrderId(orderId)).isEmpty();
+        }
+    }
 
     @Test
     @DisplayName("Заказ достаётся ближайшему свободному водителю и проходит весь путь до «доставлен»")
@@ -125,7 +145,7 @@ class DeliveryFlowIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ASSIGNED"))
                 .andExpect(jsonPath("$.orderId").value(orderId.toString()))
                 .andExpect(jsonPath("$.customerPhone").value("+79990000000"))
-                .andExpect(jsonPath("$.addressText").value("Нижний Новгород, ул. Окская, 1"))
+                .andExpect(jsonPath("$.addressText").value("Нижний Новгород, ул. Окская, 1, кв. 42"))
                 .andExpect(jsonPath("$.route", hasSize(2)));
         mvc.perform(get("/api/driver/deliveries/current").header(USER, far.getId())).andExpect(status().isNoContent());
         String deliveryId = deliveryIdOf(near);

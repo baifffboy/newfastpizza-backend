@@ -109,13 +109,17 @@ class OrderFlowIT extends AbstractIntegrationTest {
 
         addToCart(customer, 1, 2);
         addToCart(customer, 3, 1);
-        String created = placeOrder(customer)
+        String fullAddress = ADDRESS + ", кв. 42";
+        Map<String, Object> address = Map.of("text", fullAddress, "latitude", 56.33, "longitude", 44.01);
+        Map<String, Object> body = Map.of("phone", "+79990000000", "address", address);
+        String created = mvc.perform(post("/api/orders").header(USER, customer).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("CREATED"))
                 .andExpect(jsonPath("$.statusLabel").value("принят"))
                 .andExpect(jsonPath("$.total").value(1747.0))
                 .andExpect(jsonPath("$.items", hasSize(2)))
-                .andExpect(jsonPath("$.address.text").value(ADDRESS))
+                .andExpect(jsonPath("$.address.text").value(fullAddress))
                 .andExpect(jsonPath("$.etaMinutes").value(25))
                 .andReturn().getResponse().getContentAsString();
         String orderId = JsonPath.read(created, "$.id");
@@ -124,6 +128,7 @@ class OrderFlowIT extends AbstractIntegrationTest {
 
         String confirmed = awaitMessage(KafkaTopics.ORDER_CONFIRMED, orderId);
         assertThat((String) JsonPath.read(confirmed, "$.customerId")).isEqualTo(customer.toString());
+        assertThat((String) JsonPath.read(confirmed, "$.addressText")).isEqualTo(fullAddress);
         assertThat((Double) JsonPath.read(confirmed, "$.latitude")).isEqualTo(56.33);
         assertThat((Double) JsonPath.read(confirmed, "$.totalAmount")).isEqualTo(1747.0);
 
