@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import ru.newfastpizza.common.contract.DeliveryStage;
 import ru.newfastpizza.common.contract.DeliveryStageRequest;
 import ru.newfastpizza.common.event.OrderConfirmedEvent;
@@ -66,13 +67,16 @@ class DeliveryServiceTest {
     @Mock
     private TrackingEventPublisher eventPublisher;
 
+    @Mock
+    private JdbcTemplate jdbc;
+
     private DeliveryService deliveryService;
 
     @BeforeEach
     void setUp() {
         DeliveryProperties properties = new DeliveryProperties(15, Duration.ofSeconds(60), Duration.ofSeconds(90), 25, 1.3);
         deliveryService = new DeliveryService(deliveryRepository, driverRepository, branchService, routingService,
-                estimateService, orderClient, eventPublisher, new DeliveryMapper(new ObjectMapper()), properties);
+                estimateService, orderClient, eventPublisher, new DeliveryMapper(new ObjectMapper()), properties, jdbc);
     }
 
     private Delivery delivery(DeliveryStatus status, UUID driverId) {
@@ -147,9 +151,9 @@ class DeliveryServiceTest {
         Delivery pending = delivery(DeliveryStatus.PENDING, null);
         Delivery assigned = delivery(DeliveryStatus.ASSIGNED, DRIVER);
         Delivery preparing = delivery(DeliveryStatus.PREPARING, DRIVER);
-        when(deliveryRepository.findByOrderId(pending.getOrderId())).thenReturn(Optional.of(pending));
-        when(deliveryRepository.findByOrderId(assigned.getOrderId())).thenReturn(Optional.of(assigned));
-        when(deliveryRepository.findByOrderId(preparing.getOrderId())).thenReturn(Optional.of(preparing));
+        when(deliveryRepository.findByOrderIdForUpdate(pending.getOrderId())).thenReturn(Optional.of(pending));
+        when(deliveryRepository.findByOrderIdForUpdate(assigned.getOrderId())).thenReturn(Optional.of(assigned));
+        when(deliveryRepository.findByOrderIdForUpdate(preparing.getOrderId())).thenReturn(Optional.of(preparing));
 
         deliveryService.cancelFromEvent(pending.getOrderId());
         deliveryService.cancelFromEvent(assigned.getOrderId());
@@ -391,7 +395,7 @@ class DeliveryServiceTest {
         Driver driver = new Driver();
         driver.setId(DRIVER);
         driver.setStatus(DriverStatus.ON_ROUTE);
-        when(deliveryRepository.findByOrderId(delivery.getOrderId())).thenReturn(Optional.of(delivery));
+        when(deliveryRepository.findByOrderIdForUpdate(delivery.getOrderId())).thenReturn(Optional.of(delivery));
         when(driverRepository.findById(DRIVER)).thenReturn(Optional.of(driver));
         when(deliveryRepository.existsByDriverIdAndStatusIn(eq(DRIVER), anyCollection())).thenReturn(false);
 

@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changes/002-seed-branch.sql
   - include:
       file: db/changelog/changes/003-phone.sql
+  - include:
+      file: db/changelog/changes/004-delivery-order-events.sql
