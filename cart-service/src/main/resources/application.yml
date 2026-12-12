@@ -27,7 +27,8 @@ spring:
         config:
           default:
             connect-timeout: 2000
-            read-timeout: 5000
+            # tracking-service сам ходит в Яндекс (геокодер + маршрут), поэтому ждём дольше, чем он
+            read-timeout: 10000
 
 app:
   clients:

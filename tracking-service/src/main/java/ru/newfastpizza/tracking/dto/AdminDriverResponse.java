@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param statusLabel         статус для показа
  * @param blocked             заблокирован ли
  * @param completedDeliveries число доставленных заказов
+ * @param online              водитель недавно присылал геопозицию (без этого заказы ему не назначаются)
  */
 public record AdminDriverResponse(
         UUID id,
@@ -26,5 +27,6 @@ public record AdminDriverResponse(
         DriverStatus status,
         String statusLabel,
         boolean blocked,
-        long completedDeliveries) {
+        long completedDeliveries,
+        boolean online) {
 }

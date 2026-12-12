@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/changelog/changes/003-phone.sql
   - include:
       file: db/changelog/changes/004-delivery-order-events.sql
+  - include:
+      file: db/changelog/changes/005-driver-application-profile.sql

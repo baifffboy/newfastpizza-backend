@@ -38,12 +38,15 @@ class DriverAdminServiceTest {
     private AuthClient authClient;
     @Mock
     private ru.newfastpizza.tracking.repository.DeliveryRepository deliveryRepository;
+    @Mock
+    private LocationService locationService;
 
     private DriverAdminService service;
 
     @BeforeEach
     void setUp() {
-        service = new DriverAdminService(driverRepository, deliveryService, authClient, new DriverMapperImpl(), deliveryRepository);
+        service = new DriverAdminService(driverRepository, deliveryService, authClient, new DriverMapperImpl(), deliveryRepository,
+                locationService);
     }
 
     private Driver driver() {
