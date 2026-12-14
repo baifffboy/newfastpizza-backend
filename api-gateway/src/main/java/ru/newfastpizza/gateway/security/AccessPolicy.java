@@ -23,6 +23,7 @@ public class AccessPolicy {
             new Rule(HttpMethod.POST, "/api/auth/register"),
             new Rule(HttpMethod.POST, "/api/auth/login"),
             new Rule(HttpMethod.POST, "/api/auth/refresh"),
+            new Rule(HttpMethod.POST, "/api/auth/logout"),
             new Rule(HttpMethod.GET, "/api/menu/**"),
             new Rule(HttpMethod.POST, "/api/drivers/applications"),
             new Rule(HttpMethod.GET, "/actuator/health/**"),

@@ -14,6 +14,8 @@ class AccessPolicyTest {
     @Test
     void loginAndMenuArePublic() {
         assertTrue(policy.isPublic(HttpMethod.POST, "/api/auth/login"));
+        assertTrue(policy.isPublic(HttpMethod.POST, "/api/auth/refresh"));
+        assertTrue(policy.isPublic(HttpMethod.POST, "/api/auth/logout"));
         assertTrue(policy.isPublic(HttpMethod.GET, "/api/menu"));
         assertTrue(policy.isPublic(HttpMethod.POST, "/api/drivers/applications"));
     }

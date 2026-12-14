@@ -131,13 +131,15 @@ Actuator (`/actuator/health`, `info`, `metrics`, `prometheus`) включён в
 
 | Роль | Эндпоинты |
 |---|---|
-| публично | `POST /api/auth/register · login · refresh`, `GET /api/menu`, `POST /api/drivers/applications` |
+| публично | `POST /api/auth/register · login · refresh · logout`, `GET /api/menu`, `POST /api/drivers/applications` |
 | любой вошедший | `GET /api/auth/me` |
 | CUSTOMER | `GET/POST/PATCH/DELETE /api/cart…`, `POST /api/orders/estimate`, `POST /api/orders`, `GET /api/orders[/active\|/{id}]`, `POST /api/orders/{id}/cancel`, `GET /api/tracking/orders/{orderId}` |
 | DRIVER | `GET /api/driver/me`, `POST /api/driver/location`, `PUT /api/driver/status`, `GET /api/driver/deliveries/current`, `POST /api/driver/deliveries/{id}/accept · decline · pickup · complete` |
 | ADMIN | заявки: `GET /api/admin/driver-applications[?status=PENDING|APPROVED|REJECTED]`, `PATCH …/{id}/checks` (проверки перед допуском), `POST …/{id}/approve · reject`; водители: `GET /api/admin/drivers` (телефон, число доставленных, `online`), `GET /api/admin/drivers/{id}/deliveries` (история), `POST …/{id}/block · unblock`; заказы: `GET /api/admin/orders[?status=A,B]`, `GET …/{id}`, `GET …/{id}/history`, `PATCH …/{id}/status` (только CANCELLED, DELIVERED из «в пути»), `POST …/{id}/assign` (назначить курьера), `GET …/stats`; `GET /api/admin/dashboard`; меню: `POST/PUT/DELETE /api/admin/menu…` |
 
 Авторизация — заголовок `Authorization: Bearer <accessToken>`. Роль определяется по токену, поэтому приложение выбирает режим (клиент / водитель) по полю `role` из ответа `login`.
+
+**Сессия после перезахода.** Access-токен живёт 15 минут и хранится только в памяти страницы, поэтому после перезагрузки его нет. Чтобы пользователя не выкидывало, `register`, `login` и `refresh` дополнительно ставят refresh-токен в `HttpOnly`-cookie `refresh_token` (путь `/api/auth`, срок 7 дней). При открытии приложения фронтенд вызывает `POST /api/auth/refresh` **без тела** с `credentials: "include"` и получает новую пару токенов и `role`; `POST /api/auth/logout` удаляет cookie. Refresh по токену из тела запроса работает по-прежнему. Настройки: `REFRESH_COOKIE_SECURE` (в проде `true`, нужен HTTPS) и `REFRESH_COOKIE_SAME_SITE` (`Lax`; `None` — если фронт и API на разных сайтах). Шлюз отдаёт `Access-Control-Allow-Credentials: true`, список разрешённых origin в `CORS_ALLOWED_ORIGINS` при этом должен быть явным.
 
 **Статусы заказов.** Автоматически (действиями клиента, водителя и системы): принят → назначен водитель → готовится → в пути → доставлен; отмена клиентом до принятия водителем. Вручную администратором: отмена любого активного заказа (`CANCELLED`), «доставлен» (`DELIVERED`) только из «в пути» и назначение/замена курьера, пока водитель не принял заказ. Остальные статусы вручную выставить нельзя.
 

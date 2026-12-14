@@ -18,6 +18,8 @@ public class CorsConfig {
         config.setAllowedOrigins(props.cors().allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
+        // Нужно, чтобы браузер принимал и отправлял HttpOnly-cookie с refresh-токеном (список origin при этом явный, не "*")
+        config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
