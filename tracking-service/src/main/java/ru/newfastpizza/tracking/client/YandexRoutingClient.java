@@ -28,8 +28,10 @@ public class YandexRoutingClient {
     public YandexRoutingClient(YandexProperties properties, RestClient.Builder builder) {
         this.properties = properties;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(2000);
-        factory.setReadTimeout(5000);
+        // Суммарно геокодер + маршрут не дольше ~6 с: это меньше таймаута cart-service → tracking-service (10 с),
+        // поэтому медленный ответ Яндекса не превращается в «смежный сервис недоступен»
+        factory.setConnectTimeout(1500);
+        factory.setReadTimeout(1500);
         this.restClient = builder.baseUrl(properties.routingUrl()).requestFactory(factory).build();
     }
 

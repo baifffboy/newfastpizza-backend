@@ -5,6 +5,8 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.Cookie;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -13,11 +15,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.emptyString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -73,6 +77,44 @@ class AuthFlowIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(userId))
                 .andExpect(jsonPath("$.accessToken", not(emptyString())));
+    }
+
+    @Test
+    @DisplayName("Сессия переживает перезагрузку: вход ставит HttpOnly-cookie, refresh без тела работает по cookie")
+    void sessionIsRestoredFromRefreshCookie() throws Exception {
+        String login = uniqueLogin();
+        postJson("/api/auth/register", registration(login)).andExpect(status().isCreated());
+
+        var loginResult = postJson("/api/auth/login", Map.of("login", login, "password", "password123"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Lax")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/api/auth")))
+                .andReturn();
+        String refreshToken = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.refreshToken");
+
+        // «Перезагрузка страницы»: токена в памяти нет, есть только cookie, тела запроса нет
+        mvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", refreshToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken", not(emptyString())))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=")));
+    }
+
+    @Test
+    @DisplayName("Refresh без тела и без cookie → 401")
+    void refreshWithoutBodyAndCookieIsUnauthorized() throws Exception {
+        mvc.perform(post("/api/auth/refresh")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Выход удаляет cookie с refresh-токеном")
+    void logoutClearsRefreshCookie() throws Exception {
+        mvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=;")))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
     }
 
     @Test

@@ -32,6 +32,7 @@ public class DriverAdminService {
     private final AuthClient authClient;
     private final DriverMapper driverMapper;
     private final DeliveryRepository deliveryRepository;
+    private final LocationService locationService;
 
     /**
      * @param pageable страница
@@ -45,7 +46,8 @@ public class DriverAdminService {
             deliveryRepository.countByDriverIds(page.getContent().stream().map(Driver::getId).toList(), DeliveryStatus.DELIVERED)
                     .forEach(row -> delivered.put((UUID) row[0], (Long) row[1]));
         }
-        return PageResponse.of(page, driver -> driverMapper.toAdminResponse(driver, delivered.getOrDefault(driver.getId(), 0L)));
+        return PageResponse.of(page, driver -> driverMapper.toAdminResponse(driver, delivered.getOrDefault(driver.getId(), 0L),
+                locationService.find(driver.getId()).isPresent()));
     }
 
     /**

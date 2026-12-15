@@ -64,7 +64,24 @@
 4. `pickup` → `ON_THE_WAY`, водитель получает статус «в пути»; `complete` → `DELIVERED`, водитель снова «свободен».
 5. Клиент может отменить заказ **только до принятия водителем**. У клиента не больше одного активного заказа (проверка и в коде, и частичным уникальным индексом в БД).
 
-Водитель считается онлайн, пока присылает позицию (`POST /api/driver/location`, раз в ~10 с): позиция хранится в Redis с TTL 90 с, без обновлений он перестаёт получать заказы.
+Водитель считается онлайн, пока присылает позицию (`POST /api/driver/location`, раз в ~10 с): позиция хранится в Redis с TTL 90 с, без обновлений он перестаёт получать заказы. Поэтому водитель, который нажал «Свободен», но не передаёт геопозицию (например, в эмуляторе не задана точка в Extended controls → Location), **не получает заказы автоматически**; в админке он виден как «офлайн».
+
+### Анкета водителя
+
+`POST /api/drivers/applications` принимает, кроме имени, фамилии, телефона, логина и пароля:
+
+| Поле | Обязательно | Описание |
+|---|---|---|
+| `city` | да | город работы |
+| `vehicle` | да | транспорт (личный автомобиль, автомобиль компании, мотоцикл/скутер, велосипед, пешком) |
+| `dataConsent` | да, `true` | согласие на обработку персональных данных; сохраняется как время `dataConsentAt` |
+| `experience` | нет | опыт работы курьером/водителем |
+| `licenseCategory` | нет | категория водительского удостоверения |
+| `licenseValidUntil` | нет | срок действия удостоверения, `YYYY-MM-DD`, не в прошлом |
+| `schedule` | нет | предпочтительный график |
+| `about` | нет | о себе, до 1000 символов |
+
+Проверки перед допуском (`documentsCheck`, `medicalCheck`, `skillsCheck`: `NOT_CHECKED` · `PASSED` · `FAILED`) отмечает администратор: `PATCH /api/admin/driver-applications/{id}/checks` с любым подмножеством полей. Менять их можно только у заявки на рассмотрении.
 
 ## Структура репозитория
 
@@ -114,13 +131,15 @@ Actuator (`/actuator/health`, `info`, `metrics`, `prometheus`) включён в
 
 | Роль | Эндпоинты |
 |---|---|
-| публично | `POST /api/auth/register · login · refresh`, `GET /api/menu`, `POST /api/drivers/applications` |
+| публично | `POST /api/auth/register · login · refresh · logout`, `GET /api/menu`, `POST /api/drivers/applications` |
 | любой вошедший | `GET /api/auth/me` |
 | CUSTOMER | `GET/POST/PATCH/DELETE /api/cart…`, `POST /api/orders/estimate`, `POST /api/orders`, `GET /api/orders[/active\|/{id}]`, `POST /api/orders/{id}/cancel`, `GET /api/tracking/orders/{orderId}` |
 | DRIVER | `GET /api/driver/me`, `POST /api/driver/location`, `PUT /api/driver/status`, `GET /api/driver/deliveries/current`, `POST /api/driver/deliveries/{id}/accept · decline · pickup · complete` |
-| ADMIN | заявки: `GET /api/admin/driver-applications`, `POST …/{id}/approve · reject`; водители: `GET /api/admin/drivers` (телефон, число доставленных), `GET /api/admin/drivers/{id}/deliveries` (история), `POST …/{id}/block · unblock`; заказы: `GET /api/admin/orders[?status=A,B]`, `GET …/{id}`, `GET …/{id}/history`, `PATCH …/{id}/status` (только CANCELLED, DELIVERED из «в пути»), `POST …/{id}/assign` (назначить курьера), `GET …/stats`; `GET /api/admin/dashboard`; меню: `POST/PUT/DELETE /api/admin/menu…` |
+| ADMIN | заявки: `GET /api/admin/driver-applications[?status=PENDING|APPROVED|REJECTED]`, `PATCH …/{id}/checks` (проверки перед допуском), `POST …/{id}/approve · reject`; водители: `GET /api/admin/drivers` (телефон, число доставленных, `online`), `GET /api/admin/drivers/{id}/deliveries` (история), `POST …/{id}/block · unblock`; заказы: `GET /api/admin/orders[?status=A,B]`, `GET …/{id}`, `GET …/{id}/history`, `PATCH …/{id}/status` (только CANCELLED, DELIVERED из «в пути»), `POST …/{id}/assign` (назначить курьера), `GET …/stats`; `GET /api/admin/dashboard`; меню: `POST/PUT/DELETE /api/admin/menu…` |
 
 Авторизация — заголовок `Authorization: Bearer <accessToken>`. Роль определяется по токену, поэтому приложение выбирает режим (клиент / водитель) по полю `role` из ответа `login`.
+
+**Сессия после перезахода.** Access-токен живёт 15 минут и хранится только в памяти страницы, поэтому после перезагрузки его нет. Чтобы пользователя не выкидывало, `register`, `login` и `refresh` дополнительно ставят refresh-токен в `HttpOnly`-cookie `refresh_token` (путь `/api/auth`, срок 7 дней). При открытии приложения фронтенд вызывает `POST /api/auth/refresh` **без тела** с `credentials: "include"` и получает новую пару токенов и `role`; `POST /api/auth/logout` удаляет cookie. Refresh по токену из тела запроса работает по-прежнему. Настройки: `REFRESH_COOKIE_SECURE` (в проде `true`, нужен HTTPS) и `REFRESH_COOKIE_SAME_SITE` (`Lax`; `None` — если фронт и API на разных сайтах). Шлюз отдаёт `Access-Control-Allow-Credentials: true`, список разрешённых origin в `CORS_ALLOWED_ORIGINS` при этом должен быть явным.
 
 **Статусы заказов.** Автоматически (действиями клиента, водителя и системы): принят → назначен водитель → готовится → в пути → доставлен; отмена клиентом до принятия водителем. Вручную администратором: отмена любого активного заказа (`CANCELLED`), «доставлен» (`DELIVERED`) только из «в пути» и назначение/замена курьера, пока водитель не принял заказ. Остальные статусы вручную выставить нельзя.
 
@@ -182,13 +201,17 @@ Actuator (`/actuator/health`, `info`, `metrics`, `prometheus`) включён в
 
 Все переменные окружения перечислены в `.env.example`.
 
+### Если не создаётся заказ
+
+* «Сервис доставки (tracking-service) не отвечает» — cart-service не достучался до tracking-service. Проверьте `docker compose ps` и `docker compose logs tracking-service`: частая причина — tracking-service упал при старте (нет Kafka/PostgreSQL или пустой `JWT_SECRET`).
+* «Геокодер не настроен…» — не задан `YANDEX_GEOCODER_API_KEY`; заказ по точке на карте при этом работает.
+* Таймауты: запросы к Яндексу — 1,5 с на соединение и 1,5 с на чтение, cart → tracking — 10 с, Android → шлюз — 15 с. Если Яндекс не ответил, маршрут оценивается по прямой, и заказ всё равно создаётся.
+
 ## Что не проверено и известные ограничения
 
 **Не проверено**
 
-* **Бэкенд не собирался и тесты (unit и интеграционные) не запускались.** Ожидайте мелкие правки при первом `mvn verify`, в первую очередь:
-  * разбор ответа Яндекс Router API — сверьте с реальным ответом по вашему ключу;
-  * Testcontainers на вашей версии Docker.
+* Модульные тесты проходят (`mvn -DskipITs verify`), сквозной сценарий (регистрация, корзина, заказ по точке, автоназначение, анкета водителя с проверками) проверен на локально запущенных сервисах. Интеграционные тесты на Testcontainers требуют Docker и в этой среде не запускались.
 * Реальный ответ Яндекс Router API и геокодера не проверялся.
 
 **Чего нет в тестах**

@@ -270,6 +270,14 @@ class GatewayRoutingIT {
     }
 
     @Test
+    @DisplayName("Фронтенду разрешено работать с cookie (refresh-токен): Access-Control-Allow-Credentials")
+    void corsAllowsCredentialsForRefreshCookie() {
+        client.get().uri("/api/menu").header("Origin", "http://localhost:5173").exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("Access-Control-Allow-Credentials", "true");
+    }
+
+    @Test
     @DisplayName("Чужой Origin отклоняется")
     void foreignOriginIsRejected() {
         client.options().uri("/api/menu")

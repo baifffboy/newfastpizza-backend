@@ -40,6 +40,15 @@ class FeignErrorMapperTest {
     }
 
     @Test
+    @DisplayName("503 со своим сообщением → причина передаётся клиенту")
+    void unavailableKeepsDownstreamReason() {
+        RuntimeException ex = FeignErrorMapper.map("tracking-service", 503, "{\"message\":\"Геокодер не настроен\"}");
+
+        assertThat(ex).isInstanceOf(ExternalServiceException.class);
+        assertThat(ex.getMessage()).isEqualTo("Геокодер не настроен");
+    }
+
+    @Test
     @DisplayName("Тело не JSON или пустое → сообщение по умолчанию, без падения")
     void nonJsonBodyFallsBackToDefaultMessage() {
         assertThat(FeignErrorMapper.map("auth-service", 404, "<html>oops</html>").getMessage()).contains("auth-service");

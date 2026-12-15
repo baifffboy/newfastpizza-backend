@@ -32,6 +32,9 @@ public final class FeignErrorMapper {
             case 401, 403 -> new ForbiddenException(message != null ? message : "Доступ запрещён сервисом " + serviceName);
             case 404 -> new NotFoundException(message != null ? message : "Ресурс не найден в " + serviceName);
             case 409 -> new ConflictException(message != null ? message : "Конфликт состояния в " + serviceName);
+            // 503 — смежный сервис сам сообщает понятную причину (например, «геокодер не настроен»): передаём её клиенту.
+            // Тексты остальных 5xx наружу не отдаём: в них могут быть внутренние подробности
+            case 503 -> new ExternalServiceException(message != null ? message : "Сервис " + serviceName + " временно недоступен");
             default -> new ExternalServiceException("Сервис " + serviceName + " вернул ошибку " + status);
         };
     }

@@ -2,7 +2,6 @@ package ru.newfastpizza.auth.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -15,7 +14,7 @@ import jakarta.validation.constraints.Size;
  */
 @Schema(description = "Регистрация клиента")
 public record RegisterRequest(
-        @NotBlank @Size(min = 3, max = 64) @Pattern(regexp = "^[A-Za-z0-9._-]+$", message = "допустимы латиница, цифры и . _ -")
+        @NotBlank @Size(min = 3, max = 20, message = "логин должен содержать от 3 до 20 символов")
         String login,
         @NotBlank @Size(min = 8, max = 72) String password,
         @NotBlank @Size(max = 100) String firstName,

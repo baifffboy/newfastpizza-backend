@@ -22,6 +22,6 @@ public class FeignExceptionHandler {
     public ResponseEntity<ApiError> handleUnavailable(RetryableException ex, HttpServletRequest request) {
         HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
         return ResponseEntity.status(status).body(new ApiError(Instant.now(), status.value(), status.getReasonPhrase(),
-                "Смежный сервис временно недоступен, повторите попытку позже", request.getRequestURI(), List.of()));
+                "Сервис доставки (tracking-service) не отвечает. Проверьте, что он запущен: docker compose ps, docker compose logs tracking-service", request.getRequestURI(), List.of()));
     }
 }

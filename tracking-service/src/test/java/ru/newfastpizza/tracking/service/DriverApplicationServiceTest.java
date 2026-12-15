@@ -78,13 +78,19 @@ class DriverApplicationServiceTest {
         when(passwordEncoder.encode("password123")).thenReturn("bcrypt-hash");
         when(applicationRepository.save(any(DriverApplication.class))).then(returnsFirstArg());
 
-        DriverApplicationResponse response = service.submit(new DriverApplicationRequest(" Сидоров ", "Пётр", "Driver1", "password123", "+79990000000"));
+        DriverApplicationResponse response = service.submit(new DriverApplicationRequest(" Сидоров ", "Пётр", "Driver1", "password123", "+79990000000",
+                " Нижний Новгород ", "2 года", "B", java.time.LocalDate.now().plusYears(3), "Личный автомобиль",
+                "Смены 2/2", "Работал курьером", true));
 
         ArgumentCaptor<DriverApplication> captor = ArgumentCaptor.forClass(DriverApplication.class);
         verify(applicationRepository).save(captor.capture());
         assertThat(captor.getValue().getLogin()).isEqualTo("driver1");
         assertThat(captor.getValue().getPasswordHash()).isEqualTo("bcrypt-hash");
         assertThat(captor.getValue().getLastName()).isEqualTo("Сидоров");
+        assertThat(captor.getValue().getCity()).isEqualTo("Нижний Новгород");
+        assertThat(captor.getValue().getVehicle()).isEqualTo("Личный автомобиль");
+        assertThat(captor.getValue().getDataConsentAt()).isNotNull();
+        assertThat(response.documentsCheck()).isEqualTo(ru.newfastpizza.tracking.model.CheckStatus.NOT_CHECKED);
         assertThat(response.status()).isEqualTo(ApplicationStatus.PENDING);
     }
 
@@ -93,7 +99,8 @@ class DriverApplicationServiceTest {
     void duplicateLoginIsRejected() {
         when(driverRepository.existsByLoginIgnoreCase("driver1")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.submit(new DriverApplicationRequest("С", "П", "driver1", "password123", null)))
+        assertThatThrownBy(() -> service.submit(new DriverApplicationRequest("С", "П", "driver1", "password123", null,
+                "Нижний Новгород", null, null, null, "Велосипед", null, null, true)))
                 .isInstanceOf(ConflictException.class);
         verify(applicationRepository, never()).save(any());
         verifyNoInteractions(passwordEncoder);

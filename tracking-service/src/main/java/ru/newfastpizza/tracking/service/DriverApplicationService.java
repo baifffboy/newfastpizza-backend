@@ -12,6 +12,7 @@ import ru.newfastpizza.common.exception.NotFoundException;
 import ru.newfastpizza.common.security.Role;
 import ru.newfastpizza.common.web.PageResponse;
 import ru.newfastpizza.tracking.client.AuthClient;
+import ru.newfastpizza.tracking.dto.ApplicationChecksRequest;
 import ru.newfastpizza.tracking.dto.DriverApplicationRequest;
 import ru.newfastpizza.tracking.dto.DriverApplicationResponse;
 import ru.newfastpizza.tracking.dto.DriverResponse;
@@ -56,7 +57,15 @@ public class DriverApplicationService {
         application.setLogin(login);
         application.setFirstName(request.firstName().trim());
         application.setLastName(request.lastName().trim());
-        application.setPhone(request.phone());
+        application.setPhone(blankToNull(request.phone()));
+        application.setCity(request.city().trim());
+        application.setExperience(blankToNull(request.experience()));
+        application.setLicenseCategory(blankToNull(request.licenseCategory()));
+        application.setLicenseValidUntil(request.licenseValidUntil());
+        application.setVehicle(request.vehicle().trim());
+        application.setSchedule(blankToNull(request.schedule()));
+        application.setAbout(blankToNull(request.about()));
+        application.setDataConsentAt(Instant.now());
         application.setPasswordHash(passwordEncoder.encode(request.password()));
         return applicationMapper.toResponse(applicationRepository.save(application));
     }
@@ -114,6 +123,33 @@ public class DriverApplicationService {
         application.setReviewedAt(Instant.now());
         application.setReviewedBy(adminId);
         return applicationMapper.toResponse(application);
+    }
+
+    /**
+     * Отметки администратора о проверках кандидата перед допуском к работе.
+     * Менять можно только у заявки, которая ещё на рассмотрении.
+     *
+     * @param applicationId заявка
+     * @param request       новые значения проверок ({@code null} — не менять)
+     * @return заявка после изменения
+     */
+    @Transactional
+    public DriverApplicationResponse updateChecks(UUID applicationId, ApplicationChecksRequest request) {
+        DriverApplication application = findPending(applicationId);
+        if (request.documentsCheck() != null) {
+            application.setDocumentsCheck(request.documentsCheck());
+        }
+        if (request.medicalCheck() != null) {
+            application.setMedicalCheck(request.medicalCheck());
+        }
+        if (request.skillsCheck() != null) {
+            application.setSkillsCheck(request.skillsCheck());
+        }
+        return applicationMapper.toResponse(application);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private DriverApplication findPending(UUID id) {

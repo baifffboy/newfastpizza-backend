@@ -45,7 +45,9 @@ class DriverApplicationIT extends AbstractIntegrationTest {
     private ResultActions submit(String login) throws Exception {
         return mvc.perform(post("/api/drivers/applications").contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                        "lastName", "Сидоров", "firstName", "Пётр", "login", login, "password", "password123"))));
+                        "lastName", "Сидоров", "firstName", "Пётр", "login", login, "password", "password123",
+                        "city", "Нижний Новгород", "vehicle", "Личный автомобиль", "licenseCategory", "B",
+                        "dataConsent", true))));
     }
 
     private String applicationId(String login) {
@@ -111,6 +113,36 @@ class DriverApplicationIT extends AbstractIntegrationTest {
         mvc.perform(post("/api/admin/driver-applications/{id}/approve", applicationId).header("X-User-Id", UUID.randomUUID()))
                 .andExpect(status().isConflict());
         mvc.perform(get("/api/admin/drivers")).andExpect(jsonPath("$.content[*].login", not(hasItem(login))));
+    }
+
+    @Test
+    @DisplayName("Анкета кандидата сохраняется, администратор отмечает проверки перед допуском")
+    void applicationProfileAndChecks() throws Exception {
+        String login = uniqueLogin();
+        submit(login).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.city").value("Нижний Новгород"))
+                .andExpect(jsonPath("$.vehicle").value("Личный автомобиль"))
+                .andExpect(jsonPath("$.dataConsentAt").isNotEmpty())
+                .andExpect(jsonPath("$.medicalCheck").value("NOT_CHECKED"));
+        String id = applicationId(login);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                                "/api/admin/driver-applications/" + id + "/checks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"documentsCheck\":\"PASSED\",\"medicalCheck\":\"FAILED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentsCheck").value("PASSED"))
+                .andExpect(jsonPath("$.medicalCheck").value("FAILED"))
+                .andExpect(jsonPath("$.skillsCheck").value("NOT_CHECKED"));
+    }
+
+    @Test
+    @DisplayName("Заявка без согласия на обработку персональных данных → 400")
+    void applicationWithoutConsent() throws Exception {
+        mvc.perform(post("/api/drivers/applications").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "lastName", "Сидоров", "firstName", "Пётр", "login", uniqueLogin(), "password", "password123",
+                                "city", "Нижний Новгород", "vehicle", "Велосипед", "dataConsent", false))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
