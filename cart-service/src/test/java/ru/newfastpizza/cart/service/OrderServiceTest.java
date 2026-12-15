@@ -58,6 +58,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -140,7 +141,8 @@ class OrderServiceTest {
     @DisplayName("Оформление заказа: статус «принят», состав и цена фиксируются, корзина очищается, событие уходит в Kafka")
     void createOrderFromCart() {
         Cart cart = cartWithTwoPizzas();
-        stubEstimate();
+        when(trackingClient.estimate(any())).thenReturn(
+                new DeliveryEstimateResponse(56.33, 44.01, "Геокодер: ул. Окская, 1", 5000, 25));
         when(cartRepository.findByCustomerId(CUSTOMER)).thenReturn(Optional.of(cart));
         when(orderRepository.existsByCustomerIdAndStatusIn(eq(CUSTOMER), anyCollection())).thenReturn(false);
         when(orderRepository.saveAndFlush(any(Order.class))).thenAnswer(invocation -> {
@@ -160,6 +162,18 @@ class OrderServiceTest {
         assertThat(response.etaMinutes()).isEqualTo(25);
         assertThat(cart.getItems()).isEmpty();
         verify(eventPublisher).publishConfirmed(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("Заказ за пределами 5000 м отклоняется до записи в базу")
+    void rejectsOrderBeyondDeliveryArea() {
+        when(trackingClient.estimate(any())).thenReturn(
+                new DeliveryEstimateResponse(56.33, 44.01, null, 5001, 25));
+
+        assertThatThrownBy(() -> orderService.create(CUSTOMER, request()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("5000 м");
+        verifyNoInteractions(cartRepository, orderRepository, eventPublisher);
     }
 
     @Test

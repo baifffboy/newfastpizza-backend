@@ -50,6 +50,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OrderService {
 
+    private static final int MAX_DELIVERY_DISTANCE_METERS = 5000;
+
     private static final List<OrderStatus> ACTIVE_STATUSES =
             Arrays.stream(OrderStatus.values()).filter(OrderStatus::isActive).toList();
 
@@ -91,6 +93,10 @@ public class OrderService {
     public OrderResponse create(UUID customerId, CreateOrderRequest request) {
         validateAddress(request.address());
         DeliveryEstimateResponse route = resolveRoute(request.address());
+        if (route.distanceMeters() > MAX_DELIVERY_DISTANCE_METERS) {
+            throw new BadRequestException("Адрес вне зоны доставки. Максимальное расстояние от филиала — "
+                    + MAX_DELIVERY_DISTANCE_METERS + " м.");
+        }
         return transactionTemplate.execute(status -> doCreate(customerId, request, route));
     }
 

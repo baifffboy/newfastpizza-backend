@@ -29,7 +29,7 @@ import java.time.LocalDate;
 public record DriverApplicationRequest(
         @NotBlank @Size(max = 100) String lastName,
         @NotBlank @Size(max = 100) String firstName,
-        @NotBlank @Size(min = 3, max = 64) @Pattern(regexp = "^[A-Za-z0-9._-]+$", message = "допустимы латиница, цифры и . _ -") String login,
+        @NotBlank @Size(min = 3, max = 20, message = "логин должен содержать от 3 до 20 символов") String login,
         @NotBlank @Size(min = 8, max = 72) String password,
         @Pattern(regexp = "^\\+?[0-9]{10,15}$", message = "телефон: 10–15 цифр, допускается ведущий +") String phone,
         @NotBlank @Size(max = 100) String city,
